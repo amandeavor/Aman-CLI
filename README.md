@@ -40,6 +40,12 @@ stowbox --help
 
 *(Backward compatible: the legacy `aman` alias, `.aman/` folders, and `aman.lock` lockfiles continue to work seamlessly.)*
 
+### Or let your AI agent set it up
+
+Copy and paste this into **Antigravity, Claude Code, Codex, or Cursor**:
+
+> Install `stowbox` globally (`npm install -g stowbox`) if it isn't installed yet, run `stowbox init --project` in this workspace (which also installs the Stowbox `SKILL.md` into `.agents/skills/stowbox` and `.claude/skills/stowbox`), then run `stowbox doctor --project --json` and `stowbox suggest --project --json`. Report any health issues, and ask for my permission before installing any suggested skills.
+
 ---
 
 ## Less searching. More reusing.
