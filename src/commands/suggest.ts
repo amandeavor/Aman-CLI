@@ -68,12 +68,13 @@ export async function suggestCommand(
   try {
     const lock = await lockService.read(scope);
     for (const entry of lock.assets) {
-      if (entry.source.kind === 'registry' && entry.source.ref) {
-        // ref is typically "@scope/name@version" or "@scope/name"
-        const ref = entry.source.ref;
+      if (entry.slug) {
+        installedSlugs.add(entry.slug);
+      } else if (entry.source.kind === 'registry' && entry.source.ref) {
+        // Fallback for refs shaped like "registry:@scope/name@version"
+        const ref = entry.source.ref.replace(/^registry:/, '');
         const lastAt = ref.lastIndexOf('@');
-        const slug = lastAt > 0 ? ref.slice(0, lastAt) : ref;
-        installedSlugs.add(slug);
+        installedSlugs.add(lastAt > 0 ? ref.slice(0, lastAt) : ref);
       }
     }
   } catch {
