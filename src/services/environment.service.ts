@@ -46,6 +46,23 @@ function repoSlugToDirName(repository: string): string {
   return repository.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'aman-environment';
 }
 
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_REPO_NAME_RE = /^[A-Za-z0-9_.-]+$/;
+
+function assertValidRepository(repository: string, mode: 'create' | 'existing'): string {
+  const trimmed = repository.trim();
+  if (!trimmed || trimmed.startsWith('-')) {
+    throw new Error(`Invalid repository name: "${repository}"`);
+  }
+  if (mode === 'existing' && !GITHUB_REPO_RE.test(trimmed)) {
+    throw new Error(`Expected repository in "owner/repo" format, received: "${repository}"`);
+  }
+  if (mode === 'create' && !GITHUB_REPO_RE.test(trimmed) && !GITHUB_REPO_NAME_RE.test(trimmed)) {
+    throw new Error(`Invalid repository name: "${repository}". Use "repo-name" or "owner/repo-name".`);
+  }
+  return trimmed;
+}
+
 export class EnvironmentService {
   getActiveEnvironmentDir(): string {
     return configService.get('environmentPath') || GLOBAL_DIR;
@@ -139,26 +156,27 @@ export class EnvironmentService {
   }
 
   async initGithub(options: InitGithubOptions): Promise<string> {
+    const repository = assertValidRepository(options.repository, options.mode);
     this.ensureGhAvailable();
     this.ensureGhAuthenticated();
 
-    const repoDir = path.join(GLOBAL_DIR, 'repositories', repoSlugToDirName(options.repository));
+    const repoDir = path.join(GLOBAL_DIR, 'repositories', repoSlugToDirName(repository));
     await ensureDir(path.dirname(repoDir));
 
     if (options.mode === 'existing') {
-      await this.cloneRepository(options.repository, repoDir);
-      await this.ensureEnvironment(repoDir, { type: 'github', repository: options.repository });
-      this.gitCommitAndPush(repoDir, 'Standardize Aman environment');
+      await this.cloneRepository(repository, repoDir);
+      await this.ensureEnvironment(repoDir, { type: 'github', repository });
+      this.gitCommitAndPush(repoDir, 'Standardize Stowbox environment');
     } else {
-      await this.ensureEnvironment(repoDir, { type: 'github', repository: options.repository });
+      await this.ensureEnvironment(repoDir, { type: 'github', repository });
       this.gitInit(repoDir);
-      this.gitCommit(repoDir, 'Initial Aman environment');
-      this.createAndPushRepository(options.repository, repoDir);
+      this.gitCommit(repoDir, 'Initial Stowbox environment');
+      this.createAndPushRepository(repository, repoDir);
     }
 
     await ensureDir(GLOBAL_CONFIG_DIR);
     configService.set('environmentPath', repoDir);
-    configService.set('storage', { type: 'github', repository: options.repository });
+    configService.set('storage', { type: 'github', repository });
     return repoDir;
   }
 
@@ -265,10 +283,16 @@ export class EnvironmentService {
   }
 
   private gitCommitAndPush(repoDir: string, message: string): void {
+    execFileSync('git', ['-C', repoDir, 'add', '.'], { stdio: 'ignore' });
+    let hasChanges = false;
     try {
-      execFileSync('git', ['-C', repoDir, 'add', '.'], { stdio: 'ignore' });
       execFileSync('git', ['-C', repoDir, 'diff', '--cached', '--quiet'], { stdio: 'ignore' });
-    } catch {
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 1) hasChanges = true;
+      else throw err;
+    }
+    if (hasChanges) {
       this.gitCommit(repoDir, message);
       execFileSync('git', ['-C', repoDir, 'push'], { stdio: 'ignore' });
     }

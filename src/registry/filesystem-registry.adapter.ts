@@ -97,7 +97,11 @@ export class FilesystemRegistryAdapter implements RegistryAdapter {
       );
     }
 
-    const id = request.metadata.id;
+    const slugIndexPath = slugIndexFilePath(this.registryRoot, slug);
+    const existingSlug = await readJson<RegistrySlugIndexEntry>(slugIndexPath);
+    // Reuse the existing asset ID for an already-published slug so immutability checks
+    // work across separate CLI invocations and versions stay grouped under one asset directory.
+    const id = existingSlug?.id ?? request.metadata.id;
     const versionDir = versionContentPath(this.registryRoot, id, version);
     if (exists(versionRecordPath(this.registryRoot, id, version))) {
       throw new RegistryError(
@@ -151,8 +155,6 @@ export class FilesystemRegistryAdapter implements RegistryAdapter {
     };
     await writeJson(assetIndexPath(this.registryRoot, id), assetIndex);
 
-    const slugIndexPath = slugIndexFilePath(this.registryRoot, slug);
-    const existingSlug = await readJson<RegistrySlugIndexEntry>(slugIndexPath);
     const latestVersion =
       existingSlug && compareVersions(existingSlug.latestVersion, version) > 0
         ? existingSlug.latestVersion

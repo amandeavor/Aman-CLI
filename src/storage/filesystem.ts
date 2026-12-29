@@ -36,11 +36,13 @@ export async function copyDir(src: string, dest: string): Promise<void> {
   await ensureDir(dest);
   const entries = await fs.readdir(src, { withFileTypes: true });
   for (const entry of entries) {
+    // Skip symbolic links so untrusted folders cannot exfiltrate files outside src.
+    if (entry.isSymbolicLink()) continue;
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     if (entry.isDirectory()) {
       await copyDir(srcPath, destPath);
-    } else {
+    } else if (entry.isFile()) {
       await fs.copyFile(srcPath, destPath);
     }
   }
@@ -72,7 +74,7 @@ export function exists(targetPath: string): boolean {
 export async function readFrontmatter(mdPath: string): Promise<Record<string, unknown> | null> {
   try {
     const content = await fs.readFile(mdPath, 'utf-8');
-    const match = content.match(/^---\n([\s\S]*?)\n---/);
+    const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (match && match[1]) {
       const parsed = yaml.load(match[1]);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -110,7 +112,10 @@ export async function isPathSafe(targetPath: string, rootDir: string): Promise<b
       return false;
     }
     
-    if (!resolvedTarget.startsWith(resolvedRoot)) {
+    const rootWithSep = resolvedRoot.endsWith(path.sep)
+      ? resolvedRoot
+      : resolvedRoot + path.sep;
+    if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(rootWithSep)) {
       return false;
     }
     

@@ -23,6 +23,37 @@ import { infoCommand } from '../commands/info.js';
 import { registryCommand } from '../commands/registry.js';
 import { cacheCommand } from '../commands/cache.js';
 
+const KNOWN_COMMANDS = [
+  'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
+  'import', 'export', 'pack', 'stack', 'backup', 'doctor', 'config',
+  'sync', 'info', 'registry', 'help', 'version',
+];
+
+function suggestCommand(input: string): string | undefined {
+  const target = input.toLowerCase();
+  let best: string | undefined;
+  let bestDist = 3; // Only suggest within edit distance <= 2
+  for (const candidate of KNOWN_COMMANDS) {
+    const dp: number[] = Array.from({ length: candidate.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= target.length; i++) {
+      let prev = dp[0];
+      dp[0] = i;
+      for (let j = 1; j <= candidate.length; j++) {
+        const temp = dp[j];
+        const cost = target[i - 1] === candidate[j - 1] ? 0 : 1;
+        dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+        prev = temp;
+      }
+    }
+    const dist = dp[candidate.length];
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 const preArgs = process.argv.slice(2);
 if (preArgs.length === 1 && ['--version', '-v', 'version'].includes(preArgs[0])) {
   console.log(CLI_VERSION);
@@ -36,7 +67,7 @@ if (preArgs.includes('--help') || preArgs.includes('-h')) {
 const cli = meow(
   `
   Usage
-    $ aman <command> [options]
+    $ stowbox <command> [options]
   
   Options
     --global, -g    Target global scope
@@ -151,7 +182,12 @@ async function main() {
       break;
     default:
       if (cmd) {
-        console.error(`Unknown command: ${cmd}`);
+        const suggestion = suggestCommand(cmd);
+        console.error(
+          suggestion
+            ? `Unknown command: "${cmd}". Did you mean "${suggestion}"?`
+            : `Unknown command: "${cmd}".`
+        );
       }
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
         printHelpText();

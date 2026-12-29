@@ -1,12 +1,38 @@
 import path from 'path';
-import { copyDir, removeDir, exists, ensureDir, listDirs } from '../storage/filesystem.js';
+import { copyDir, removeDir, exists, ensureDir, listDirs, isPathSafe } from '../storage/filesystem.js';
 import { promises as fs } from 'fs';
 import { environmentService } from './environment.service.js';
+
+function sanitizeBackupName(name: string): string {
+  const cleaned = name
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^\.+|\.+$/g, '')
+    .replace(/^-+|-+$/g, '');
+  if (!cleaned) {
+    throw new Error(`Invalid backup name: "${name}"`);
+  }
+  return cleaned;
+}
+
+async function resolveSafeBackupDir(baseDir: string, id: string): Promise<string> {
+  if (!id || id.includes('\0') || id === '.' || id === '..') {
+    throw new Error(`Invalid backup id: "${id}"`);
+  }
+  const backupsRoot = path.join(baseDir, 'backups');
+  const backupDir = path.resolve(backupsRoot, id);
+  const safe = await isPathSafe(backupDir, backupsRoot);
+  if (!safe || backupDir === path.resolve(backupsRoot)) {
+    throw new Error(`Invalid backup id (outside backups directory): "${id}"`);
+  }
+  return backupDir;
+}
 
 export class BackupService {
   async save(name?: string, onProgress?: (progress: number) => void): Promise<string> {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const backupName = name ? `${timestamp}-${name}` : timestamp;
+    const safeName = name ? sanitizeBackupName(name) : undefined;
+    const backupName = safeName ? `${timestamp}-${safeName}` : timestamp;
     const baseDir = environmentService.getActiveEnvironmentDir();
     const backupDir = path.join(baseDir, 'backups', backupName);
 
@@ -39,7 +65,7 @@ export class BackupService {
 
   async restore(id: string, onProgress?: (progress: number) => void): Promise<void> {
     const baseDir = environmentService.getActiveEnvironmentDir();
-    const backupDir = path.join(baseDir, 'backups', id);
+    const backupDir = await resolveSafeBackupDir(baseDir, id);
     if (!exists(backupDir)) {
       throw new Error(`Backup not found: ${id}`);
     }
@@ -168,19 +194,22 @@ export class BackupService {
         }
         
         const fsPromises = (await import('fs')).promises;
-        const srcFiles = await fsPromises.readdir(srcDir);
-        const destFiles = await fsPromises.readdir(destDir);
+        const srcEntries = await fsPromises.readdir(srcDir, { withFileTypes: true });
         
-        for (const file of srcFiles) {
-          const destFilePath = path.join(destDir, file);
+        for (const entry of srcEntries) {
+          const destFilePath = path.join(destDir, entry.name);
           if (!exists(destFilePath)) {
-            throw new Error(`Expected asset file/folder ${file} was not restored under ${dir}`);
+            throw new Error(`Expected asset file/folder ${entry.name} was not restored under ${dir}`);
           }
           
-          if (dir === 'skills' || dir === 'prompts' || dir === 'mcps') {
+          if (
+            entry.isDirectory() &&
+            (dir === 'skills' || dir === 'prompts' || dir === 'mcps') &&
+            exists(path.join(srcDir, entry.name, 'metadata.json'))
+          ) {
             const metaPath = path.join(destFilePath, 'metadata.json');
             if (!exists(metaPath)) {
-              throw new Error(`metadata.json is missing for ${dir}/${file}`);
+              throw new Error(`metadata.json is missing for ${dir}/${entry.name}`);
             }
           }
         }
@@ -189,7 +218,8 @@ export class BackupService {
   }
 
   async delete(id: string): Promise<void> {
-    const backupDir = path.join(environmentService.getActiveEnvironmentDir(), 'backups', id);
+    const baseDir = environmentService.getActiveEnvironmentDir();
+    const backupDir = await resolveSafeBackupDir(baseDir, id);
     if (exists(backupDir)) {
       await removeDir(backupDir);
     }

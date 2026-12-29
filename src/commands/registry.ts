@@ -7,13 +7,16 @@ import { assetDir, isCanonicalAssetDir } from '../storage/asset-layout.js';
 import { exists } from '../storage/filesystem.js';
 import { environmentService } from '../services/environment.service.js';
 import { localNameFromSlug } from '../utils/slug.js';
+import { getErrorMessage } from '../utils/error-message.js';
+
+const VALID_ASSET_TYPES = new Set<AssetType>(['skill', 'prompt', 'mcp']);
 
 function printRegistryError(err: unknown): void {
   if (err instanceof RegistryError) {
     console.error(`Registry error [${err.code}]: ${err.message}`);
     return;
   }
-  console.error(err);
+  console.error(`Error: ${getErrorMessage(err)}`);
 }
 
 export async function registryCommand(args: string[], options: { github?: boolean }) {
@@ -41,6 +44,10 @@ export async function registryCommand(args: string[], options: { github?: boolea
       await resolveSubcommand(rest);
       break;
     default:
+      if (sub && sub !== 'help' && sub !== '--help' && sub !== '-h') {
+        console.error(`Unknown registry command: ${sub}\n`);
+        process.exitCode = 1;
+      }
       console.log(`Usage: aman registry <command>
 
 Commands:
@@ -69,12 +76,18 @@ async function publishSubcommand(args: string[]) {
 
   let slug = '';
   let version = '';
-  let type: AssetType = 'skill';
+  let typeArg = 'skill';
   for (let i = 1; i < args.length; i++) {
     if (args[i] === '--slug' && args[i + 1]) slug = args[++i];
     else if (args[i] === '--version' && args[i + 1]) version = args[++i];
-    else if (args[i] === '--type' && args[i + 1]) type = args[++i] as AssetType;
+    else if (args[i] === '--type' && args[i + 1]) typeArg = args[++i];
   }
+
+  if (!VALID_ASSET_TYPES.has(typeArg as AssetType)) {
+    console.error(`Invalid --type "${typeArg}". Expected one of: skill, prompt, mcp.`);
+    process.exit(1);
+  }
+  const type = typeArg as AssetType;
 
   if (!slug || !version) {
     console.error('Required: --slug @scope/name --version X.Y.Z');

@@ -1,7 +1,7 @@
 import { BUNDLED_SKILLS, BUNDLED_PROMPTS, BUNDLED_MCPS, LOCAL_DIR, GLOBAL_CONFIG_FILE } from '../config/paths.js';
 import { exists } from '../storage/filesystem.js';
 import { HealthCheck } from '../types/index.js';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { inspectLockfile } from '../utils/inspect-lockfile.js';
 import { environmentService } from './environment.service.js';
 import path from 'path';
@@ -30,7 +30,7 @@ export class DoctorService {
       name: `${scope} directory exists`,
       status: dirExists ? 'pass' : 'fail',
       message: dirExists ? `Found ${targetDir}` : `Missing ${targetDir}`,
-      fix: dirExists ? undefined : `Run 'aman init ${scope === 'project' ? '--project' : '--local'}' to create the environment.`,
+      fix: dirExists ? undefined : `Run 'stowbox init ${scope === 'project' ? '--project' : '--local'}' to create the environment.`,
     });
 
     const bundledSkills = exists(BUNDLED_SKILLS);
@@ -50,7 +50,7 @@ export class DoctorService {
 
     let gitAvailable = false;
     try {
-      execSync('git --version', { stdio: 'ignore', timeout: 5000 });
+      execFileSync('git', ['--version'], { stdio: 'ignore', timeout: 5000 });
       gitAvailable = true;
     } catch {
       // Ignore
@@ -63,7 +63,7 @@ export class DoctorService {
 
     let ghAvailable = false;
     try {
-      execSync('gh --version', { stdio: 'ignore', timeout: 5000 });
+      execFileSync('gh', ['--version'], { stdio: 'ignore', timeout: 5000 });
       ghAvailable = true;
     } catch {
       // Ignore
@@ -78,7 +78,7 @@ export class DoctorService {
     if (ghAvailable && scope === 'global' && environmentService.getStorage().type === 'github') {
       let ghAuth = false;
       try {
-        execSync('gh auth status', { stdio: 'ignore', timeout: 10000 });
+        execFileSync('gh', ['auth', 'status'], { stdio: 'ignore', timeout: 10000 });
         ghAuth = true;
       } catch {
         // Ignore
@@ -92,12 +92,12 @@ export class DoctorService {
     }
 
     const nodeVersion = process.version;
-    const isV18 = parseInt(nodeVersion.slice(1).split('.')[0], 10) >= 22;
+    const isSupportedNode = parseInt(nodeVersion.slice(1).split('.')[0], 10) >= 22;
     checks.push({
       name: `Node.js version`,
-      status: isV18 ? 'pass' : 'fail',
+      status: isSupportedNode ? 'pass' : 'fail',
       message: `Running ${nodeVersion}`,
-      fix: isV18 ? undefined : `Upgrade Node.js to v22 or newer.`,
+      fix: isSupportedNode ? undefined : `Upgrade Node.js to v22 or newer.`,
     });
 
     if (dirExists) {

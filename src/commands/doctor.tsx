@@ -13,12 +13,25 @@ export const DoctorApp = ({ onBack }: { onBack?: () => void }) => {
   const { rows, columns, isTooSmall, isCompact, physicalColumns, physicalRows } = useResponsiveLayout();
 
   useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     doctorService.runChecks('global').then((result) => {
+      if (cancelled) return;
       setChecks(result);
       if (!onBack) {
-        setTimeout(() => exit(), 300);
+        timer = setTimeout(() => exit(), 300);
+      }
+    }).catch(() => {
+      if (cancelled) return;
+      setChecks([]);
+      if (!onBack) {
+        timer = setTimeout(() => exit(), 300);
       }
     });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [exit, onBack]);
 
   useInput((input, key) => {
@@ -77,7 +90,7 @@ export async function doctorCommand(options: { project?: boolean; json?: boolean
   if (options.json) {
     console.log(JSON.stringify({ scope, summary, checks }, null, 2));
   } else {
-    console.log(`\nAman CLI · ${scope} environment\nRead-only diagnostics\n`);
+    console.log(`\nStowbox · ${scope} environment\nRead-only diagnostics\n`);
     for (const check of checks) {
       console.log(`[${check.status.toUpperCase()}] ${check.name}: ${check.message}`);
       if (check.fix) console.log(`  Next: ${check.fix}`);

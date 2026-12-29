@@ -17,6 +17,7 @@ import { MarketplaceInstallConfirm } from '../ui/components/MarketplaceInstallCo
 import { installFromCandidate } from '../marketplace/install-from-candidate.js';
 import { MARKETPLACE_ENABLED } from '../config/features.js';
 import { environmentService } from '../services/environment.service.js';
+import { getErrorMessage } from '../utils/error-message.js';
 
 interface InstallAppProps {
   name: string;
@@ -30,9 +31,9 @@ function scopeLabel(scope: Scope): string {
 
 function assertInstallEnvironment(scope: Scope): void {
   if (!environmentService.isEnvironmentInitialized(scope)) {
-    console.error('\n  Aman Intelligence is not initialized yet.');
+    console.error('\n  Stowbox is not initialized yet.');
     console.error(`  Run the following command to get started:\n`);
-    console.error(`  aman init --local\n`);
+    console.error(`  stowbox init ${scope === 'project' ? '--project' : '--local'}\n`);
     process.exit(1);
   }
 }
@@ -89,6 +90,7 @@ const InstallApp: React.FC<InstallAppProps> = ({ name, initialScope, initialType
 
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function lookup() {
       try {
@@ -125,7 +127,7 @@ const InstallApp: React.FC<InstallAppProps> = ({ name, initialScope, initialType
           setState('error');
           setMessage(assetLookupFailureMessage(name));
           setLookupDone(true);
-          setTimeout(() => exit(), 1800);
+          timer = setTimeout(() => exit(), 1800);
           return;
         }
 
@@ -133,23 +135,26 @@ const InstallApp: React.FC<InstallAppProps> = ({ name, initialScope, initialType
         setAssetType(match.type);
         setLookupDone(true);
         setMessage(`Found ${ASSET_TYPE_PLURAL[match.type].slice(0, -1)}: ${titleize(match.name)}`);
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!active) return;
         setState('error');
-        setMessage(`Error: ${err.message}`);
+        setMessage(`Error: ${getErrorMessage(err)}`);
         setLookupDone(true);
-        setTimeout(() => exit(), 1800);
+        timer = setTimeout(() => exit(), 1800);
       }
     }
 
-    lookup();
+    void lookup();
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
     };
   }, [exit, name, assetType]);
 
   useEffect(() => {
     if (!scope || !lookupDone || !registryRef) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function doRegistryInstall() {
       try {
@@ -160,46 +165,58 @@ const InstallApp: React.FC<InstallAppProps> = ({ name, initialScope, initialType
           registryRef!.version,
           scope!
         );
-        for (const warning of result.warnings) {
-          console.warn(warning);
-        }
+        if (!active) return;
         setState('success');
+        const warningSuffix = result.warnings.length > 0 ? ` (${result.warnings.length} warning${result.warnings.length === 1 ? '' : 's'})` : '';
         setMessage(
-          `Installed ${result.localName} (${registryRef!.slug}@${registryRef!.version}) → ${scopeLabel(scope!)}`
+          `Installed ${result.localName} (${registryRef!.slug}@${registryRef!.version}) → ${scopeLabel(scope!)}${warningSuffix}`
         );
-        setTimeout(() => exit(), 800);
-      } catch (err: any) {
+        timer = setTimeout(() => exit(), 800);
+      } catch (err: unknown) {
+        if (!active) return;
         setState('error');
-        setMessage(`Error: ${err.message}`);
-        setTimeout(() => exit(), 1600);
+        setMessage(`Error: ${getErrorMessage(err)}`);
+        timer = setTimeout(() => exit(), 1600);
       }
     }
 
-    doRegistryInstall();
+    void doRegistryInstall();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [registryRef, exit, lookupDone, scope]);
 
   useEffect(() => {
     if (!scope || !lookupDone || !candidate || registryRef || !confirmDone) return;
     const selectedScope = scope;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function doInstall() {
       try {
         setState('installing');
         setMessage(`Installing ${titleize(candidate!.name)}...`);
         const result = await installFromCandidate(candidate!, selectedScope);
+        if (!active) return;
         setState('success');
         setMessage(
           `Installed ${ASSET_TYPE_PLURAL[candidate!.type].slice(0, -1)} ${titleize(candidate!.name)} → ${result.path}`
         );
-        setTimeout(() => exit(), 800);
+        timer = setTimeout(() => exit(), 800);
       } catch (err: unknown) {
+        if (!active) return;
         setState('error');
-        setMessage(`Error: ${err instanceof Error ? err.message : String(err)}`);
-        setTimeout(() => exit(), 1600);
+        setMessage(`Error: ${getErrorMessage(err)}`);
+        timer = setTimeout(() => exit(), 1600);
       }
     }
 
-    doInstall();
+    void doInstall();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [candidate, exit, lookupDone, scope, name, confirmDone]);
 
   if (!lookupDone) {
@@ -310,9 +327,9 @@ export const InstallWizardApp = ({ onBack }: { onBack?: () => void }) => {
         setMessage(
           `Installed ${ASSET_TYPE_PLURAL[assetType].slice(0, -1)} ${titleize(name)} → ${scopeLabel(scope!)}`
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         setState('error');
-        setMessage(err.message);
+        setMessage(getErrorMessage(err));
       }
       setStep('done');
       setTimeout(() => handleExit(), 1200);
@@ -330,7 +347,7 @@ export const InstallWizardApp = ({ onBack }: { onBack?: () => void }) => {
         <Box marginTop={1}>
           <CustomSelectInput
             items={ASSET_TAB_ORDER.map((t) => ({
-              label: `${t === assetType ? '❯ ' : '  '}${ASSET_TYPE_PLURAL[t].slice(0, -1)}`,
+              label: ASSET_TYPE_PLURAL[t].slice(0, -1),
               value: t,
             }))}
             onSelect={(item) => {
@@ -354,13 +371,13 @@ export const InstallWizardApp = ({ onBack }: { onBack?: () => void }) => {
             items={
               MARKETPLACE_ENABLED
                 ? [
-                    { label: '❯ Marketplace', value: 'marketplace' },
-                    { label: '  Local / Registry', value: 'local' },
-                    { label: '  GitHub', value: 'github' },
+                    { label: 'Marketplace', value: 'marketplace' },
+                    { label: 'Local / Registry', value: 'local' },
+                    { label: 'GitHub', value: 'github' },
                   ]
                 : [
-                    { label: '❯ Registry / Local', value: 'local' },
-                    { label: '  GitHub', value: 'github' },
+                    { label: 'Registry / Local', value: 'local' },
+                    { label: 'GitHub', value: 'github' },
                   ]
             }
             onSelect={(item) => {
@@ -463,7 +480,7 @@ export async function installCommand(args: string[], options: { project?: boolea
 
   if (!name) {
     if (!process.stdin.isTTY) {
-      console.log('  Usage: aman install <name> [--global|--project] [--type skill|prompt|mcp]');
+      console.log('  Usage: stowbox install <name> [--global|--project] [--type skill|prompt|mcp]');
       return;
     }
     const { waitUntilExit } = render(<InstallWizardApp />);
@@ -475,7 +492,7 @@ export async function installCommand(args: string[], options: { project?: boolea
     if (!initialScope) {
       console.error(
         'Install requires --global or --project when not interactive.\n' +
-          'Example: aman install my-skill --global'
+          'Example: stowbox install my-skill --global'
       );
       process.exit(1);
     }

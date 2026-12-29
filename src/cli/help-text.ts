@@ -3,22 +3,22 @@ import { MARKETPLACE_ENABLED } from '../config/features.js';
 
 export function printHelpText(): void {
   const cacheSection = MARKETPLACE_ENABLED
-    ? `  cache <cmd>         Marketplace cache status or clear
+    ? `cache <cmd>         Marketplace cache status or clear
 
 Cache:
   cache status        Show marketplace cache size and age
   cache clear         Clear marketplace discovery cache`
-    : `  cache <cmd>         Discovery cache (coming in a future release)`;
+    : `cache <cmd>         Discovery cache (coming in a future release)`;
 
-  console.log(`Aman CLI ${CLI_VERSION} — Your AI workflows, in one place.
+  console.log(`Stowbox ${CLI_VERSION} (formerly Aman CLI) — Your local toolbox for coding-agent workflows.
 
 Start here:
-  aman init --local        Set up local storage; no account needed
-  aman init --project      Set up .aman in the current project
-  aman doctor --project    Inspect project health without changing files
+  stowbox init --local        Set up local storage; no account needed
+  stowbox init --project      Set up .aman in the current project
+  stowbox doctor --project    Inspect project health without changing files
 
 Usage:
-  aman <command> [options]
+  stowbox <command> [options]   (legacy alias: aman)
 
 Commands:
   (none)              Open dashboard (interactive terminal required)
@@ -31,7 +31,7 @@ Commands:
   update [name]       Update installed assets
   import <source>     Import from GitHub URL, repo, local folder, or AI tool
                     Sources: claude-code, cursor, windsurf, continue,
-                      vscode, github-copilot, codex, local-folder,
+                      vscode, github-copilot, codex, zed, local-folder,
                       custom-path, aman-environment, antigravity
   export [name]       Export assets (--all, --type skill|prompt|mcp)
   pack <cmd>          Create, inspect, or install packs
@@ -54,20 +54,27 @@ Registry:
 Options:
   --global, -g        Target global scope (~/.aman)
   --project, -p       Target project scope (.aman/)
+  --local             Initialize local storage
+  --github            Initialize or target GitHub-backed storage
   --type              Asset type: skill, prompt, or mcp
+  --format            Export format (json, yaml, zip)
+  --all               Apply command to all installed items
+  --list, -l          Non-interactive list output (browse)
+  --yes, -y           Skip confirmation prompts
+  --no-tty            Force non-interactive output
   --json              Machine-readable diagnostics (doctor) or browse output
   --version, -v       Print CLI version
 
 Doctor:
-  aman doctor                 Check your active global environment
-  aman doctor --project       Check this project's .aman directory
-  aman doctor --project --json Emit a JSON report for scripts
+  stowbox doctor                 Check your active global environment
+  stowbox doctor --project       Check this project's .aman directory
+  stowbox doctor --project --json Emit a JSON report for scripts
   Exit codes: 0 = no failures (warnings allowed), 1 = failures
 
 Environment:
   AMAN_REGISTRY_BACKEND   Registry adapter: local (default) or github
 
 Documentation:
-  https://github.com/amandeavor/aman-cli#readme
+  https://github.com/amandeavor/Aman-CLI#readme
 `);
 }

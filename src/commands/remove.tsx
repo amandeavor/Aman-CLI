@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { render, Box, Text, useApp } from 'ink';
+import { render, Box, useApp } from 'ink';
 import { assetService } from '../services/asset.service.js';
 import { Confirm } from '../ui/components/Confirm.js';
 import { Narrator } from '../ui/components/Narrator.js';
 import { AssetType, NarratorState, Scope } from '../types/index.js';
 import { titleize } from '../ui/marketplaceDisplay.js';
 import { ASSET_TAB_ORDER } from '../ui/assetDisplay.js';
+import { getErrorMessage } from '../utils/error-message.js';
+
+interface RemoveOptions {
+  project?: boolean;
+  p?: boolean;
+  global?: boolean;
+  g?: boolean;
+  yes?: boolean;
+  y?: boolean;
+}
 
 interface RemoveAppProps {
   name: string;
@@ -21,6 +31,8 @@ const RemoveApp: React.FC<RemoveAppProps> = ({ name, scope, skipConfirm }) => {
 
   useEffect(() => {
     if (!confirmed) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function doRemove() {
       setState('installing');
@@ -28,27 +40,37 @@ const RemoveApp: React.FC<RemoveAppProps> = ({ name, scope, skipConfirm }) => {
 
       const types: AssetType[] = ['skill', 'prompt', 'mcp'];
       let removed = false;
+      const errors: string[] = [];
 
       for (const t of types) {
         try {
           const result = await assetService.remove(name, t, scope);
           if (result) removed = true;
-        } catch {
-          // ignore
+        } catch (err: unknown) {
+          errors.push(`${t}: ${getErrorMessage(err)}`);
         }
       }
+
+      if (cancelled) return;
 
       if (removed) {
         setState('success');
         setMessage(`Removed ${titleize(name)} from ${scope === 'project' ? 'project' : 'global'}`);
+      } else if (errors.length > 0) {
+        setState('error');
+        setMessage(`Failed to remove ${titleize(name)}: ${errors[0]}`);
       } else {
         setState('error');
         setMessage(`Could not find ${titleize(name)} in ${scope === 'project' ? 'project' : 'global'}`);
       }
-      setTimeout(() => exit(), 800);
+      timer = setTimeout(() => exit(), 800);
     }
 
-    doRemove();
+    void doRemove();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [confirmed, exit, name, scope]);
 
   if (!confirmed) {
@@ -73,15 +95,15 @@ const RemoveApp: React.FC<RemoveAppProps> = ({ name, scope, skipConfirm }) => {
   );
 };
 
-export async function removeCommand(args: string[], options: any) {
-  const name = args.join(' ');
+export async function removeCommand(args: string[], options: RemoveOptions) {
+  const name = args.join(' ').trim();
   if (!name) {
-    console.log('  Usage: aman remove <name>');
+    console.log('  Usage: stowbox remove <name> [--global|--project] [--yes]');
     return;
   }
 
   const scope: Scope = options.project || options.p ? 'project' : 'global';
-  let skipConfirm = Boolean(options.yes || options.y);
+  const skipConfirm = Boolean(options.yes || options.y);
 
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     let removed = false;

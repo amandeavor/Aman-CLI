@@ -161,7 +161,7 @@ async function completeLocalInit(storagePath?: string): Promise<void> {
   const environmentPath = await environmentService.initLocal({ storagePath });
   console.log(`  ✓ Environment ready: ${environmentPath}`);
   console.log('');
-  console.log('  Next: aman browse');
+  console.log('  Next: stowbox browse');
 }
 
 async function completeGithubInit(repository: string, mode: GithubMode): Promise<void> {
@@ -173,7 +173,7 @@ async function completeGithubInit(repository: string, mode: GithubMode): Promise
   const environmentPath = await environmentService.initGithub({ repository, mode });
   console.log(`  ✓ Environment ready: ${environmentPath}`);
   console.log('');
-  console.log('  Next: aman browse');
+  console.log('  Next: stowbox browse');
 }
 
 async function completeInitResult(result: InitResult, options: any): Promise<void> {
@@ -204,7 +204,7 @@ export async function initCommand(args: string[], options: any): Promise<void> {
     }
     const projectDir = await environmentService.ensureProjectEnvironment();
     console.log(`  Environment ready: ${projectDir}`);
-    console.log('  Next: aman doctor --project');
+    console.log('  Next: stowbox doctor --project');
     return;
   }
 

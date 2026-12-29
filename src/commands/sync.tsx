@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { render, Box, Text, useApp, useInput } from 'ink';
 import { CustomSelectInput } from '../ui/components/CustomSelect.js';
 import TextInput from 'ink-text-input';
@@ -9,13 +9,15 @@ import { Narrator } from '../ui/components/Narrator.js';
 import { Header } from '../ui/components/Header.js';
 import { NarratorState } from '../types/index.js';
 import { theme } from '../ui/theme.js';
-import { execFileSync } from 'child_process';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { useResponsiveLayout, MIN_COLUMNS, MIN_ROWS } from '../ui/layout.js';
 import { TooSmallScreen } from '../ui/components/TooSmallScreen.js';
 import { ProgressBar } from '../ui/animations/ProgressBar.js';
 import { TransitionScreen } from '../ui/animations/TransitionScreen.js';
+import { getErrorMessage } from '../utils/error-message.js';
 
-type SyncMode = 'loading' | 'done';
+const execFileAsync = promisify(execFile);
 
 type SyncScreen =
   | 'checking'
@@ -32,46 +34,114 @@ interface SyncAppProps {
   action: 'push' | 'pull';
 }
 
-function parseGitError(err: any): string {
-  const stderr = err.stderr ? err.stderr.toString() : err.message || '';
-  
-  if (stderr.includes('Repository not found') || stderr.includes('does not exist')) {
-    return 'GitHub Repository not found. Verify the repo name or run "gh repo create" to establish it.';
+function getErrorStderr(err: unknown): string {
+  if (err && typeof err === 'object' && 'stderr' in err) {
+    const stderr = (err as { stderr?: unknown }).stderr;
+    if (typeof stderr === 'string') return stderr;
+    if (Buffer.isBuffer(stderr)) return stderr.toString('utf8');
   }
-  if (stderr.includes('Permission to') && stderr.includes('denied')) {
+  return getErrorMessage(err);
+}
+
+function parseGitError(err: unknown): string {
+  const stderr = getErrorStderr(err);
+  const lower = stderr.toLowerCase();
+
+  if (lower.includes('repository not found') || lower.includes('does not exist')) {
+    return 'GitHub repository not found. Verify the repo name or run "gh repo create" to establish it.';
+  }
+  if (lower.includes('permission to') && lower.includes('denied')) {
     return 'Permission denied. Ensure your GitHub CLI account has push access to this repository.';
   }
-  if (stderr.includes('Authentication failed') || stderr.includes('Could not read from remote repository')) {
-    return 'GitHub Authentication failed. Please run "gh auth login" to refresh your session.';
+  if (lower.includes('authentication failed') || lower.includes('could not read from remote repository')) {
+    return 'GitHub authentication failed. Please run "gh auth login" to refresh your session.';
   }
-  if (stderr.includes('detached HEAD')) {
+  if (lower.includes('detached head')) {
     return 'Git is in a detached HEAD state. Run "git checkout main" manually in the environment directory first.';
   }
-  if (stderr.includes('conflict') || stderr.includes('non-fast-forward') || stderr.includes('Updates were rejected')) {
-    return 'Push conflict: remote changes exist. Run "aman sync pull" first to merge differences.';
+  if (lower.includes('conflict') || lower.includes('non-fast-forward') || lower.includes('updates were rejected')) {
+    return 'Push conflict: remote changes exist. Run "stowbox sync pull" first to merge differences.';
   }
-  if (stderr.includes('branch') && (stderr.includes('does not exist') || stderr.includes('not found'))) {
+  if (lower.includes('branch') && (lower.includes('does not exist') || lower.includes('not found'))) {
     return 'Target branch does not exist on the remote repository.';
   }
-  if (stderr.includes('remote rejected')) {
+  if (lower.includes('remote rejected')) {
     return 'Remote repository rejected the push. Check remote branch restrictions or permissions.';
   }
-  if (stderr.includes('Could not resolve host') || stderr.includes('network') || stderr.includes('connection')) {
+  if (lower.includes('could not resolve host') || lower.includes('network') || lower.includes('connection')) {
     return 'Network failure. Check your internet connection and try again.';
   }
-  
+
   return stderr.trim() || 'Git operation failed';
+}
+
+async function runGit(repoDir: string, args: string[]): Promise<void> {
+  await execFileAsync('git', ['-C', repoDir, ...args]);
+}
+
+async function stageAndCommitIfDirty(repoDir: string): Promise<void> {
+  await runGit(repoDir, ['add', '.']);
+  let hasChanges = false;
+  try {
+    await runGit(repoDir, ['diff', '--cached', '--quiet']);
+  } catch (err: unknown) {
+    const code = (err as { code?: number })?.code;
+    if (code === 1) hasChanges = true;
+    else throw err;
+  }
+  if (hasChanges) {
+    const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
+    await runGit(repoDir, ['commit', '-m', `Sync environment: ${timestamp}`]);
+  }
+}
+
+async function syncWithRemote(repoDir: string, action: 'push' | 'pull', allowUpstreamFallback = false): Promise<void> {
+  const argsFor = (branch: string) =>
+    action === 'push' ? ['push', 'origin', branch] : ['pull', '--rebase', 'origin', branch];
+
+  let lastErr: unknown = null;
+  for (const branch of ['main', 'master']) {
+    try {
+      await runGit(repoDir, argsFor(branch));
+      return;
+    } catch (err: unknown) {
+      lastErr = err;
+    }
+  }
+
+  if (allowUpstreamFallback) {
+    try {
+      const fallbackArgs =
+        action === 'push' ? ['push', '-u', 'origin', 'HEAD'] : ['pull', '--rebase', 'origin', 'HEAD'];
+      await runGit(repoDir, fallbackArgs);
+      return;
+    } catch (err: unknown) {
+      throw lastErr ?? err;
+    }
+  }
+
+  if (lastErr) throw lastErr;
 }
 
 export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ action, onBack }) => {
   const { exit } = useApp();
   const { rows, isTooSmall, physicalColumns, physicalRows } = useResponsiveLayout();
   const [progress, setProgress] = useState(0);
-  
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const handleExit = useCallback(() => {
     if (onBack) onBack();
     else exit();
   }, [onBack, exit]);
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(fn, ms);
+  }, []);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
 
   const [screenState, setScreenState] = useState<SyncScreen>('checking');
   const [githubMode, setGithubMode] = useState<'create' | 'existing'>('create');
@@ -79,11 +149,6 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
   const [repoError, setRepoError] = useState<string | undefined>();
   const [setupState, setSetupState] = useState<NarratorState>('idle');
   const [setupMessage, setSetupMessage] = useState('');
-
-  if (isTooSmall) {
-    return <TooSmallScreen columns={physicalColumns} rows={physicalRows} minColumns={MIN_COLUMNS} minRows={MIN_ROWS} />;
-  }
-
   const [mochiState, setMochiState] = useState<NarratorState>('searching');
   const [message, setMessage] = useState('');
 
@@ -133,64 +198,65 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
       await environmentService.initGithub({ repository: repo, mode: githubMode });
       setSetupState('success');
       setSetupMessage('GitHub connected successfully! Starting sync...');
-      setTimeout(() => {
-        setScreenState('sync_loading');
-      }, 1200);
-    } catch (err: any) {
+      schedule(() => setScreenState('sync_loading'), 1200);
+    } catch (err: unknown) {
       setSetupState('error');
-      setSetupMessage(`Setup failed: ${err.message}`);
-      setTimeout(() => {
-        handleExit();
-      }, 2500);
+      setSetupMessage(`Setup failed: ${getErrorMessage(err)}`);
+      schedule(() => handleExit(), 2500);
     }
   }
 
   useEffect(() => {
+    if (screenState !== 'sync_loading') return;
+    let active = true;
+
     async function runSync() {
       try {
         setProgress(10);
         const storage = environmentService.getStorage();
         if (storage.type !== 'github' || !storage.repository) {
+          if (!active) return;
           setMochiState('error');
           setMessage('No GitHub storage configured.');
           setScreenState('done');
-          setTimeout(() => handleExit(), 2000);
+          schedule(() => handleExit(), 2000);
           return;
         }
 
         const repoDir = environmentService.getActiveEnvironmentDir();
         if (!exists(repoDir)) {
+          if (!active) return;
           setMochiState('error');
           setMessage(`Active environment directory does not exist: ${repoDir}`);
           setScreenState('done');
-          setTimeout(() => handleExit(), 2000);
+          schedule(() => handleExit(), 2000);
           return;
         }
 
         setProgress(25);
-        // Verify git is installed and directory is git repo
         try {
-          execFileSync('git', ['-C', repoDir, 'status'], { stdio: 'ignore' });
+          await runGit(repoDir, ['status']);
         } catch {
-          // Initialize git repo if not already
           try {
-            execFileSync('git', ['-C', repoDir, 'init'], { stdio: 'ignore' });
-            execFileSync('git', ['-C', repoDir, 'remote', 'add', 'origin', `https://github.com/${storage.repository}.git`], { stdio: 'ignore' });
+            await runGit(repoDir, ['init']);
+            await runGit(repoDir, ['remote', 'add', 'origin', `https://github.com/${storage.repository}.git`]);
           } catch {
+            if (!active) return;
             setMochiState('error');
             setMessage('Git is not installed or configured correctly in the environment directory.');
             setScreenState('done');
-            setTimeout(() => handleExit(), 2000);
+            schedule(() => handleExit(), 2000);
             return;
           }
         }
 
         setProgress(35);
-        // Read lockfile to count assets before sync
         const beforeLock = await lockService.read('global');
         const beforeSkills = beforeLock.assets.filter((a) => a.type === 'skill').length;
         const beforePrompts = beforeLock.assets.filter((a) => a.type === 'prompt').length;
         const beforeMcps = beforeLock.assets.filter((a) => a.type === 'mcp').length;
+
+        if (!active) return;
 
         if (action === 'push') {
           setMochiState('syncing');
@@ -198,110 +264,68 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
           setProgress(50);
 
           try {
-            execFileSync('git', ['-C', repoDir, 'add', '.'], { stdio: 'ignore' });
-            // Check if there is anything to commit
-            let hasChanges = true;
-            try {
-              execFileSync('git', ['-C', repoDir, 'diff', '--cached', '--quiet'], { stdio: 'ignore' });
-              hasChanges = false;
-            } catch {
-              // diff returns non-zero when there are changes, so this is expected
-            }
-
-            setProgress(65);
-            if (hasChanges) {
-              const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
-              execFileSync('git', ['-C', repoDir, 'commit', '-m', `Sync environment: ${timestamp}`], { stdio: 'ignore' });
-            }
-
-            setProgress(80);
-            // Push origin main/master
-            let pushSuccess = false;
-            let lastErr: any = null;
-            for (const branch of ['main', 'master']) {
-              try {
-                execFileSync('git', ['-C', repoDir, 'push', 'origin', branch], { stdio: 'pipe' });
-                pushSuccess = true;
-                break;
-              } catch (err) {
-                lastErr = err;
-              }
-            }
-
-            if (!pushSuccess) {
-              try {
-                execFileSync('git', ['-C', repoDir, 'push', '-u', 'origin', 'HEAD'], { stdio: 'pipe' });
-              } catch (err) {
-                throw lastErr || err;
-              }
-            }
+            await stageAndCommitIfDirty(repoDir);
+            if (!active) return;
+            setProgress(70);
+            await syncWithRemote(repoDir, 'push', true);
+            if (!active) return;
 
             setProgress(100);
             setMochiState('success');
             setMessage(
               `Synced ${beforeMcps} MCP${beforeMcps !== 1 ? 's' : ''}, ${beforePrompts} prompt${beforePrompts !== 1 ? 's' : ''}, ${beforeSkills} skill${beforeSkills !== 1 ? 's' : ''}`
             );
-          } catch (err: any) {
+          } catch (err: unknown) {
             throw new Error(parseGitError(err));
           }
-        } else if (action === 'pull') {
+        } else {
           setMochiState('syncing');
           setMessage(`Pulling from ${storage.repository}...`);
           setProgress(50);
 
           try {
-            let pullSuccess = false;
-            let lastErr: any = null;
-            for (const branch of ['main', 'master']) {
-              try {
-                execFileSync('git', ['-C', repoDir, 'pull', '--rebase', 'origin', branch], { stdio: 'pipe' });
-                pullSuccess = true;
-                break;
-              } catch (err) {
-                lastErr = err;
-              }
-            }
-
+            await syncWithRemote(repoDir, 'pull', true);
+            if (!active) return;
             setProgress(80);
-            if (!pullSuccess) {
-              try {
-                execFileSync('git', ['-C', repoDir, 'pull', '--rebase', 'origin', 'HEAD'], { stdio: 'pipe' });
-              } catch (err) {
-                throw lastErr || err;
-              }
-            }
 
-            // Read lockfile again after pull
             const afterLock = await lockService.read('global');
             const afterSkills = afterLock.assets.filter((a) => a.type === 'skill').length;
             const afterPrompts = afterLock.assets.filter((a) => a.type === 'prompt').length;
             const afterMcps = afterLock.assets.filter((a) => a.type === 'mcp').length;
 
+            if (!active) return;
             setProgress(100);
             setMochiState('success');
             setMessage(
               `Pulled ${afterMcps} MCP${afterMcps !== 1 ? 's' : ''}, ${afterPrompts} prompt${afterPrompts !== 1 ? 's' : ''}, ${afterSkills} skill${afterSkills !== 1 ? 's' : ''}`
             );
-          } catch (err: any) {
+          } catch (err: unknown) {
             throw new Error(parseGitError(err));
           }
         }
 
         setScreenState('done');
-        setTimeout(() => handleExit(), 1500);
-      } catch (err: any) {
+        schedule(() => handleExit(), 1500);
+      } catch (err: unknown) {
+        if (!active) return;
         setProgress(0);
         setMochiState('error');
-        setMessage(`Sync error: ${err.message}`);
+        setMessage(`Sync error: ${getErrorMessage(err)}`);
         setScreenState('done');
-        setTimeout(() => handleExit(), 2500);
+        schedule(() => handleExit(), 2500);
       }
     }
 
-    if (screenState === 'sync_loading') {
-      runSync();
-    }
-  }, [screenState, action, handleExit]);
+    void runSync();
+    return () => {
+      active = false;
+    };
+  }, [screenState, action, handleExit, schedule]);
+
+  // Keep early return AFTER all hooks to satisfy React's Rules of Hooks.
+  if (isTooSmall) {
+    return <TooSmallScreen columns={physicalColumns} rows={physicalRows} minColumns={MIN_COLUMNS} minRows={MIN_ROWS} />;
+  }
 
   if (screenState === 'checking') {
     return (
@@ -324,7 +348,7 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
                 { label: 'Use Local Storage Only', value: 'local' },
                 { label: 'Back', value: 'back' },
               ]}
-              onSelect={async (item) => {
+              onSelect={(item) => {
                 if (item.value === 'connect') {
                   if (!environmentService.isGithubCliAvailable()) {
                     setScreenState('gh_cli_required');
@@ -376,15 +400,11 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
                     await environmentService.initLocal({});
                     setSetupState('success');
                     setSetupMessage('Local environment initialized!');
-                    setTimeout(() => {
-                      setScreenState('local_storage_info');
-                    }, 1200);
-                  } catch (err: any) {
+                    schedule(() => setScreenState('local_storage_info'), 1200);
+                  } catch (err: unknown) {
                     setSetupState('error');
-                    setSetupMessage(`Setup failed: ${err.message}`);
-                    setTimeout(() => {
-                      handleExit();
-                    }, 2500);
+                    setSetupMessage(`Setup failed: ${getErrorMessage(err)}`);
+                    schedule(() => handleExit(), 2500);
                   }
                 } else {
                   setScreenState('not_connected_menu');
@@ -432,7 +452,7 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
         <Box flexDirection="column">
           <Header compact />
           <Text bold color={theme.accent}>
-            {githubMode === 'existing' ? 'Which GitHub repo should aman use?' : 'Name your aman GitHub repo.'}
+            {githubMode === 'existing' ? 'Which GitHub repo should Stowbox use?' : 'Name your Stowbox GitHub repo.'}
           </Text>
           <Box marginTop={1} flexDirection="row">
             <Text color={theme.primary}>Repository Name: </Text>
@@ -442,7 +462,7 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
                 setRepoName(val);
                 setRepoError(undefined);
               }}
-              placeholder={githubMode === 'existing' ? 'github-user/repo' : 'aman-environment'}
+              placeholder={githubMode === 'existing' ? 'github-user/repo' : 'stowbox-environment'}
               onSubmit={async (val) => {
                 const trimmed = val.trim();
                 if (!trimmed) {
@@ -511,9 +531,9 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
 };
 
 export async function syncCommand(args: string[]) {
-  const action = args[0] as 'push' | 'pull';
+  const action = args[0];
   if (action !== 'push' && action !== 'pull') {
-    console.log('  Usage: aman sync <push|pull>');
+    console.error('  Usage: stowbox sync <push|pull>');
     process.exit(1);
   }
 
@@ -522,55 +542,22 @@ export async function syncCommand(args: string[]) {
     try {
       const storage = environmentService.getStorage();
       if (storage.type !== 'github' || !storage.repository) {
-        console.log('  ✗ Sync error: No GitHub storage configured. Run "aman init" first.');
+        console.error('  ✗ Sync error: No GitHub storage configured. Run "stowbox init" first.');
         process.exit(1);
       }
       const repoDir = environmentService.getActiveEnvironmentDir();
-      
-      if (action === 'push') {
-        execFileSync('git', ['-C', repoDir, 'add', '.'], { stdio: 'ignore' });
-        try {
-          execFileSync('git', ['-C', repoDir, 'diff', '--cached', '--quiet'], { stdio: 'ignore' });
-        } catch {
-          const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
-          execFileSync('git', ['-C', repoDir, 'commit', '-m', `Sync environment: ${timestamp}`], { stdio: 'ignore' });
-        }
 
-        let pushSuccess = false;
-        let lastErr: any = null;
-        for (const branch of ['main', 'master']) {
-          try {
-            execFileSync('git', ['-C', repoDir, 'push', 'origin', branch], { stdio: 'pipe' });
-            pushSuccess = true;
-            break;
-          } catch (err) {
-            lastErr = err;
-          }
-        }
-        if (!pushSuccess && lastErr) {
-          throw lastErr;
-        }
+      if (action === 'push') {
+        await stageAndCommitIfDirty(repoDir);
+        await syncWithRemote(repoDir, 'push', false);
         console.log(`  ✓ Synced environment to ${storage.repository}`);
       } else {
-        let pullSuccess = false;
-        let lastErr: any = null;
-        for (const branch of ['main', 'master']) {
-          try {
-            execFileSync('git', ['-C', repoDir, 'pull', '--rebase', 'origin', branch], { stdio: 'pipe' });
-            pullSuccess = true;
-            break;
-          } catch (err) {
-            lastErr = err;
-          }
-        }
-        if (!pullSuccess && lastErr) {
-          throw lastErr;
-        }
+        await syncWithRemote(repoDir, 'pull', false);
         console.log(`  ✓ Pulled environment changes from ${storage.repository}`);
       }
       return;
-    } catch (err: any) {
-      console.log(`  ✗ Sync error: ${parseGitError(err)}`);
+    } catch (err: unknown) {
+      console.error(`  ✗ Sync error: ${parseGitError(err)}`);
       process.exit(1);
     }
   }
