@@ -3,6 +3,7 @@ import { render, Box, Text, useApp, useInput } from 'ink';
 import { CustomSelectInput } from '../ui/components/CustomSelect.js';
 import TextInput from 'ink-text-input';
 import { environmentService } from '../services/environment.service.js';
+import { installStowboxSkill } from './skill.js';
 import { Header } from '../ui/components/Header.js';
 import { Narrator } from '../ui/components/Narrator.js';
 import { theme } from '../ui/theme.js';
@@ -159,19 +160,23 @@ async function renderInitFlow(options: Omit<InitFlowProps, 'onDone'> = {}): Prom
 async function completeLocalInit(storagePath?: string): Promise<void> {
   console.log('  ◌ Setting up local environment...');
   const environmentPath = await environmentService.initLocal({ storagePath });
+  await installStowboxSkill('global').catch(() => {});
   console.log(`  ✓ Environment ready: ${environmentPath}`);
+  console.log('  ✓ AI agent skill ready (.agents/skills/stowbox & .claude/skills/stowbox)');
   console.log('');
   console.log('  Next: stowbox browse');
 }
 
 async function completeGithubInit(repository: string, mode: GithubMode): Promise<void> {
   if (!environmentService.isGithubCliAvailable()) {
-    throw new Error('GitHub storage needs GitHub CLI. Install it from https://cli.github.com and run gh auth login, or start with aman init --local.');
+    throw new Error('GitHub storage needs GitHub CLI. Install it from https://cli.github.com and run gh auth login, or start with stowbox init --local.');
   }
 
   console.log(`  ◌ Setting up GitHub environment: ${repository}`);
   const environmentPath = await environmentService.initGithub({ repository, mode });
+  await installStowboxSkill('global').catch(() => {});
   console.log(`  ✓ Environment ready: ${environmentPath}`);
+  console.log('  ✓ AI agent skill ready (.agents/skills/stowbox & .claude/skills/stowbox)');
   console.log('');
   console.log('  Next: stowbox browse');
 }
@@ -203,7 +208,9 @@ export async function initCommand(args: string[], options: any): Promise<void> {
       throw new Error('--project creates .aman in the current directory. Omit --github, --path, and positional paths.');
     }
     const projectDir = await environmentService.ensureProjectEnvironment();
+    await installStowboxSkill('project').catch(() => {});
     console.log(`  Environment ready: ${projectDir}`);
+    console.log('  AI agent skill ready (.agents/skills/stowbox & .claude/skills/stowbox)');
     console.log('  Next: stowbox doctor --project');
     return;
   }

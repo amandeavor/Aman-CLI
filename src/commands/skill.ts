@@ -11,6 +11,28 @@ const SKILL_DIR = path.resolve(
   '../../examples/stowbox-agent'
 );
 
+export async function installStowboxSkill(scope: Scope): Promise<string[]> {
+  const root =
+    scope === 'project'
+      ? await environmentService.ensureProjectEnvironment()
+      : await environmentService.ensureActiveEnvironment();
+
+  const baseDir = scope === 'project' ? process.cwd() : os.homedir();
+  const targets = [
+    path.join(root, 'skills', 'stowbox'),
+    // Standard auto-discovery locations for Antigravity/Codex and Claude Code.
+    path.join(baseDir, '.agents', 'skills', 'stowbox'),
+    path.join(baseDir, '.claude', 'skills', 'stowbox'),
+  ];
+
+  for (const targetDir of targets) {
+    await ensureDir(targetDir);
+    await copyDir(SKILL_DIR, targetDir);
+  }
+
+  return targets;
+}
+
 export async function skillCommand(
   args: string[],
   options: { project?: boolean; global?: boolean; json?: boolean }
@@ -44,23 +66,7 @@ export async function skillCommand(
 
   if (sub === 'install') {
     const scope: Scope = options.project ? 'project' : 'global';
-    const root =
-      scope === 'project'
-        ? await environmentService.ensureProjectEnvironment()
-        : await environmentService.ensureActiveEnvironment();
-
-    const baseDir = scope === 'project' ? process.cwd() : os.homedir();
-    const targets = [
-      path.join(root, 'skills', 'stowbox'),
-      // Standard auto-discovery locations for Antigravity/Codex and Claude Code.
-      path.join(baseDir, '.agents', 'skills', 'stowbox'),
-      path.join(baseDir, '.claude', 'skills', 'stowbox'),
-    ];
-
-    for (const targetDir of targets) {
-      await ensureDir(targetDir);
-      await copyDir(SKILL_DIR, targetDir);
-    }
+    const targets = await installStowboxSkill(scope);
 
     if (options.json) {
       console.log(

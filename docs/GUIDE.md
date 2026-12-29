@@ -212,14 +212,18 @@ Backup names are sanitized and all restore/delete paths are strictly confined in
 
 ### AI Agent-Native Workflow (`suggest` + `skill` + `--json`)
 
-Stowbox ships with an official `SKILL.md` so AI coding agents (Claude Code, Cursor, Codex, Antigravity, Copilot, Zed) know how to use Stowbox deterministically instead of running raw `git clone` / `cp`:
+Stowbox ships with an official `SKILL.md` so AI coding agents (Claude Code, Cursor, Codex, Antigravity, Copilot, Zed) know how to use Stowbox deterministically instead of running raw `git clone` / `cp`.
+
+`stowbox init --project` (and `stowbox init --local`) **automatically installs** the agent skill into `.aman/skills/stowbox`, `.agents/skills/stowbox`, and `.claude/skills/stowbox` in one command! You can also print or refresh it manually anytime:
 
 ```sh
+# One-command setup (creates .aman/ AND installs the agent skill everywhere)
+stowbox init --project
+
 # Print SKILL.md to paste/pipe into an agent
 stowbox skill print
 
-# Or install it into the current project / global environment
-# (also installs to .agents/skills/stowbox and .claude/skills/stowbox for auto-discovery)
+# Or refresh the installed skill manually
 stowbox skill install --project --json
 
 # Instant local stack detection + matching skills from your trusted registry
