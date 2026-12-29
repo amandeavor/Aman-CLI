@@ -1,5 +1,5 @@
 {
-  "name": "@amandeavor/stowbox",
+  "name": "stowbox",
   "version": "0.1.0",
   "type": "module",
   "description": "Stowbox (formerly Aman CLI) — Your local toolbox for coding-agent skills, prompts, and MCP configs with immutable registries and read-only diagnostics.",
