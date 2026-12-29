@@ -233,9 +233,23 @@ export interface ProviderResult {
   githubSource?: string;
 }
 
+export interface McpEndpointDiagnostic {
+  assetName: string;
+  serverName: string;
+  target: string;
+  transport: 'http' | 'sse';
+  reachable: boolean;
+  conflict?: boolean;
+  statusCode?: number;
+  latencyMs: number;
+  probedAt: string;
+  detail?: string;
+}
+
 export interface HealthCheck {
   name: string;
   status: 'pass' | 'fail' | 'warn';
   message: string;
   fix?: string;
+  endpoints?: McpEndpointDiagnostic[];
 }

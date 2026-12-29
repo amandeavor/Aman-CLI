@@ -93,6 +93,19 @@ export async function doctorCommand(options: { project?: boolean; json?: boolean
     console.log(`\nStowbox · ${scope} environment\nRead-only diagnostics\n`);
     for (const check of checks) {
       console.log(`[${check.status.toUpperCase()}] ${check.name}: ${check.message}`);
+      if (check.endpoints && check.endpoints.length > 0) {
+        for (const ep of check.endpoints) {
+          const epOk = ep.reachable && !ep.conflict;
+          const label =
+            ep.serverName && ep.serverName !== ep.assetName
+              ? `${ep.assetName}/${ep.serverName}`
+              : ep.assetName;
+          const detail = ep.detail ?? (ep.statusCode ? `HTTP ${ep.statusCode}` : epOk ? 'reachable' : 'unreachable');
+          console.log(
+            `  [${epOk ? 'OK' : 'WARN'}] ${label} [${ep.transport.toUpperCase()}] ${ep.target} — ${detail} (${ep.latencyMs}ms, ${ep.probedAt})`
+          );
+        }
+      }
       if (check.fix) console.log(`  Next: ${check.fix}`);
     }
     console.log(`\n${summary.passed} passed · ${summary.warnings} warnings · ${summary.failed} failed`);

@@ -1,5 +1,5 @@
 import { BUNDLED_SKILLS, BUNDLED_PROMPTS, BUNDLED_MCPS, LOCAL_DIR, GLOBAL_CONFIG_FILE } from '../config/paths.js';
-import { exists } from '../storage/filesystem.js';
+import { exists, listDirs } from '../storage/filesystem.js';
 import { HealthCheck } from '../types/index.js';
 import { execFileSync } from 'child_process';
 import { inspectLockfile } from '../utils/inspect-lockfile.js';
@@ -8,9 +8,18 @@ import path from 'path';
 import { findLayoutViolations, assetDir, metadataFilePath, mcpLocalFilePath, contentFilePath } from '../storage/asset-layout.js';
 import { promises as fs } from 'node:fs';
 import { countEmptyMcpLocalValues, gitignoreIncludesMcpLocalAsync } from '../utils/mcp-local.js';
+import {
+  ConfiguredMcpTarget,
+  ProbeMcpOptions,
+  extractMcpHttpTargets,
+  probeMcpTargets,
+} from '../utils/mcp-probe.js';
 
 export class DoctorService {
-  async runChecks(scope: 'global' | 'project' = 'global'): Promise<HealthCheck[]> {
+  async runChecks(
+    scope: 'global' | 'project' = 'global',
+    probeOptions?: ProbeMcpOptions
+  ): Promise<HealthCheck[]> {
     const checks: HealthCheck[] = [];
 
     if (exists(GLOBAL_CONFIG_FILE)) {
@@ -217,6 +226,74 @@ export class DoctorService {
             : `mcp.local.json is not listed in ${path.join(targetDir, '.gitignore')}`,
           fix: gitignoreOk ? undefined : `Add "mcps/**/mcp.local.json" to .gitignore at the scope root.`,
         });
+
+        const mcpsRoot = path.join(targetDir, 'mcps');
+        const mcpNames = new Set<string>();
+        for (const entry of allEntries) {
+          if (entry.type === 'mcp') mcpNames.add(entry.localName);
+        }
+        if (exists(mcpsRoot)) {
+          for (const dirName of await listDirs(mcpsRoot)) {
+            mcpNames.add(dirName);
+          }
+        }
+
+        const httpTargets: ConfiguredMcpTarget[] = [];
+        for (const localName of Array.from(mcpNames).sort()) {
+          const mcpDir = assetDir('mcp', mcpsRoot, localName);
+          const mcpJsonFile = contentFilePath(mcpDir, 'mcp');
+          if (!exists(mcpJsonFile)) continue;
+
+          let mcpData: Record<string, unknown> | null = null;
+          try {
+            const parsed = JSON.parse(await fs.readFile(mcpJsonFile, 'utf8'));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              mcpData = parsed as Record<string, unknown>;
+            }
+          } catch {
+            continue;
+          }
+          if (!mcpData) continue;
+
+          let localEnv: Record<string, unknown> | null = null;
+          const localSecrets = mcpLocalFilePath(mcpDir);
+          if (exists(localSecrets)) {
+            try {
+              const parsedLocal = JSON.parse(await fs.readFile(localSecrets, 'utf8'));
+              if (parsedLocal && typeof parsedLocal === 'object' && !Array.isArray(parsedLocal)) {
+                localEnv = parsedLocal as Record<string, unknown>;
+              }
+            } catch {
+              // Handled by MCP local JSON check above
+            }
+          }
+
+          httpTargets.push(...extractMcpHttpTargets(localName, mcpData, localEnv));
+        }
+
+        if (httpTargets.length > 0) {
+          const endpointDiagnostics = await probeMcpTargets(httpTargets, probeOptions);
+          const warningCount = endpointDiagnostics.filter((ep) => !ep.reachable || ep.conflict).length;
+          const conflictCount = endpointDiagnostics.filter((ep) => ep.conflict).length;
+
+          checks.push({
+            name: 'MCP endpoints',
+            status: warningCount === 0 ? 'pass' : 'warn',
+            message:
+              warningCount === 0
+                ? `All ${endpointDiagnostics.length} HTTP/SSE MCP endpoint(s) reachable`
+                : conflictCount > 0
+                  ? `${warningCount} of ${endpointDiagnostics.length} HTTP/SSE MCP endpoint(s) unreachable or conflicting`
+                  : `${warningCount} of ${endpointDiagnostics.length} HTTP/SSE MCP endpoint(s) unreachable`,
+            fix:
+              warningCount === 0
+                ? undefined
+                : conflictCount > 0
+                  ? 'Resolve conflicting local ports or start unreachable MCP server(s) in mcps/<name>/mcp.json.'
+                  : 'Start the local MCP server(s) or verify endpoint URLs in mcps/<name>/mcp.json.',
+            endpoints: endpointDiagnostics,
+          });
+        }
       } catch {
         checks.push({ name: 'Asset inspection', status: 'fail', message: 'Could not inspect all asset files.', fix: 'Check environment file permissions and JSON syntax, then run doctor again.' });
       }
