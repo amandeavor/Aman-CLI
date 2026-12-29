@@ -39,7 +39,7 @@ describe('real CLI workflows', () => {
     const report = JSON.parse(result.stdout);
     expect(report.scope).toBe('project');
     expect(report.summary.failed).toBeGreaterThan(0);
-    expect(report.checks[0].fix).toContain('aman init --project');
+    expect(report.checks[0].fix).toContain('stowbox init --project');
     expect(readdirSync(s.cwd)).toEqual([]);
     expect(readdirSync(s.home)).toEqual([]);
   });

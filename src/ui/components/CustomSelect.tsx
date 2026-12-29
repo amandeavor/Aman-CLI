@@ -28,8 +28,8 @@ interface CustomSelectInputProps<T> {
 export function CustomSelectInput<T>({ items, onSelect, limit }: CustomSelectInputProps<T>) {
   return (
     <SelectInput
-      items={items as any}
-      onSelect={onSelect as any}
+      items={items}
+      onSelect={onSelect}
       itemComponent={CustomItem}
       indicatorComponent={CustomIndicator}
       limit={limit}

@@ -1,18 +1,18 @@
 import { config } from '../config/index.js';
 
 export const darkPalette = {
-  primary: '#FF9D23',       // Signature Aman Amber
-  accent: '#A78BFA',        // Violet supporting accent
-  highlight: '#FF9D23',     // Highlight (Primary Amber)
-  cyan: '#22D3EE',
-  secondary: '#CBD5E1',     // Slate 300
-  success: '#34D399',       // Emerald 400
-  error: '#F87171',         // Red 400
-  warning: '#FBBF24',       // Amber 400
-  dim: '#94A3B8',           // Slate 400
-  border: '#475569',        // Slate 600
-  borderMuted: '#334155',    // Slate 700
-  text: '#F8FAFC',          // Slate 50
+  primary: '#F6B44D',       // Signature Stowbox Amber
+  accent: '#B7D4AC',        // Calm Sage supporting accent
+  highlight: '#F6B44D',     // Highlight (Primary Amber)
+  cyan: '#7DD3FC',          // Soft Sky
+  secondary: '#C8CDC5',     // Warm Neutral
+  success: '#86EFAC',       // Crisp Mint
+  error: '#FCA5A5',         // Soft Coral
+  warning: '#FCD34D',       // Warm Gold
+  dim: '#8A9188',           // Muted Sage Gray
+  border: '#4C544D',        // Neutral Border
+  borderMuted: '#343C35',   // Hairline Frame
+  text: '#F2F3ED',          // Warm Off-White
 };
 
 export const lightPalette = {

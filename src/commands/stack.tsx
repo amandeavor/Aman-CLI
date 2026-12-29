@@ -349,7 +349,7 @@ export async function stackCommand(args: string[], options: any) {
   if (subcmd === 'create') {
     const name = args[1];
     if (!name) {
-      console.log('  Usage: aman stack create <name>');
+      console.log('  Usage: stowbox stack create <name>');
       return;
     }
     if (!process.stdin.isTTY) {
@@ -361,7 +361,7 @@ export async function stackCommand(args: string[], options: any) {
   } else if (subcmd === 'activate') {
     const name = args[1];
     if (!name) {
-      console.log('  Usage: aman stack activate <name>');
+      console.log('  Usage: stowbox stack activate <name>');
       return;
     }
     if (!process.stdin.isTTY) {
@@ -388,7 +388,7 @@ export async function stackCommand(args: string[], options: any) {
   } else if (subcmd === 'remove') {
     const name = args[1];
     if (!name) {
-      console.log('  Usage: aman stack remove <name>');
+      console.log('  Usage: stowbox stack remove <name>');
       return;
     }
     try {
@@ -398,6 +398,6 @@ export async function stackCommand(args: string[], options: any) {
       console.error(`  ✗ Error: ${err.message}`);
     }
   } else {
-    console.log('  Usage: aman stack <create|activate|list|remove> [name]');
+    console.log('  Usage: stowbox stack <create|activate|list|remove> [name]');
   }
 }

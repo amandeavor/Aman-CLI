@@ -1,0 +1,6 @@
+{
+  "name": "stowbox",
+  "type": "skill",
+  "description": "Official agent skill teaching AI coding assistants to use Stowbox deterministically via CLI and JSON outputs.",
+  "version": "1.0.0"
+}

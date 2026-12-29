@@ -331,8 +331,8 @@ export async function importCommand(args: string[], options: any) {
   if (!source && !fromSource) {
     if (!process.stdin.isTTY) {
       console.error('\n  Error: Interactive import wizard requires a TTY.');
-      console.error('  Use: aman import <path> --global|--project');
-      console.error('  Or:  aman import claude-code --all --global\n');
+      console.error('  Use: stowbox import <path> --global|--project');
+      console.error('  Or:  stowbox import claude-code --all --global\n');
       process.exit(1);
     }
     const { waitUntilExit } = render(<ImportWizardApp />);
@@ -348,12 +348,12 @@ export async function importCommand(args: string[], options: any) {
     }
     if (useGithubDest && !isGithubDestinationAvailable()) {
       console.error('\n  GitHub is not configured.');
-      console.error('  Run `aman init --github` or connect GitHub first.\n');
+      console.error('  Run `stowbox init --github` or connect GitHub first.\n');
       process.exit(1);
     }
     if (!environmentService.isEnvironmentInitialized(initialScope)) {
-      console.error('\n  Aman Intelligence is not initialized yet.');
-      console.error('  Run: aman init --local\n');
+      console.error('\n  Stowbox is not initialized yet.');
+      console.error('  Run: stowbox init --local\n');
       process.exit(1);
     }
 
@@ -395,13 +395,13 @@ export async function importCommand(args: string[], options: any) {
   }
 
   if (!source) {
-    console.log('  Usage: aman import [source] [options]');
+    console.log('  Usage: stowbox import [source] [options]');
     console.log('  Examples:');
-    console.log('    aman import                              # interactive wizard (TTY)');
-    console.log('    aman import cursor --global              # shorthand: import from Cursor');
-    console.log('    aman import claude-code --all -g         # import all from Claude Code');
-    console.log('    aman import ./local-folder --global');
-    console.log('    aman import user/repo --global');
+    console.log('    stowbox import                              # interactive wizard (TTY)');
+    console.log('    stowbox import cursor --global              # shorthand: import from Cursor');
+    console.log('    stowbox import claude-code --all -g         # import all from Claude Code');
+    console.log('    stowbox import ./local-folder --global');
+    console.log('    stowbox import user/repo --global');
     return;
   }
 

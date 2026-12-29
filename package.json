@@ -1,16 +1,19 @@
 {
-  "name": "@amandeavor/aman-cli",
+  "name": "@amandeavor/stowbox",
   "version": "0.1.0",
   "type": "module",
-  "description": "Your AI workflows, in one place. Organize skills, prompts, and MCP configs with read-only diagnostics.",
+  "description": "Stowbox (formerly Aman CLI) — Your local toolbox for coding-agent skills, prompts, and MCP configs with immutable registries and read-only diagnostics.",
   "bin": {
+    "stowbox": "dist/bin/aman.js",
     "aman": "dist/bin/aman.js",
     "aman-cli": "dist/bin/aman.js"
   },
   "files": [
     "dist",
+    "examples/stowbox-agent",
     "README.md",
     "LICENSE",
+    "docs/GUIDE.md",
     "docs/assets/aman-banner.svg"
   ],
   "engines": {
@@ -56,7 +59,7 @@
     "vitest": "^3.2.7"
   },
   "license": "MIT",
-  "author": "Aman Intelligence",
+  "author": "Aman Awasthi (Amandeavor)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/amandeavor/Aman-CLI.git"
@@ -69,6 +72,7 @@
     "access": "public"
   },
   "keywords": [
+    "stowbox",
     "ai",
     "workflow",
     "cli",

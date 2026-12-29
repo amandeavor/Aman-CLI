@@ -10,15 +10,15 @@ export const Header: React.FC<HeaderProps> = ({ compact }) => {
   if (compact) {
     return (
       <Box marginBottom={1}>
-        <Text color={theme.primary} bold>aman</Text>
+        <Text color={theme.primary} bold>stowbox</Text>
       </Box>
     );
   }
 
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Text color={theme.primary} bold>aman</Text>
-      <Text color={theme.dim}>Your AI workflows, in one place.</Text>
+      <Text color={theme.primary} bold>stowbox</Text>
+      <Text color={theme.dim}>Your local toolbox for coding-agent workflows.</Text>
     </Box>
   );
 };

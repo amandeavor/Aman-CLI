@@ -518,7 +518,7 @@ const DashboardApp = () => {
     return (
       <Box flexDirection="column" paddingX={1} height={rows} justifyContent="space-between">
         <Box flexDirection="column">
-          <Text bold color={theme.accent}>Aman Intelligence</Text>
+          <Text bold color={theme.accent}>Stowbox</Text>
           <Box marginTop={1}>
             <Text bold>Quick Setup</Text>
           </Box>
@@ -1593,141 +1593,153 @@ const DashboardApp = () => {
     );
   }
 
-  // Default Dashboard Home Screen
-  const storageStr = storageInfo.type === 'github' ? 'GitHub' : 'Local';
-  const repoStr = storageInfo.repo || 'none';
+  // First-principles Stowbox TUI Dashboard
+  const COMMAND_HINTS: Record<string, string> = {
+    browse: 'stowbox browse',
+    'my-assets': 'stowbox browse --list',
+    search: 'stowbox search <query>',
+    import: 'stowbox import <source>',
+    install: 'stowbox install <name>',
+    packs: 'stowbox pack',
+    stacks: 'stowbox stack',
+    sync: 'stowbox sync push|pull',
+    backup: 'stowbox backup save|list|restore',
+    doctor: 'stowbox doctor --project',
+    settings: 'stowbox config',
+    help: 'stowbox --help',
+  };
+  const activeItem = currentMenuItems[menuCursor];
+  const activeHint = activeItem ? COMMAND_HINTS[activeItem.value] : undefined;
+
+  const storageBadge = isConnected
+    ? `● ${storageInfo.repo ?? 'github'}`
+    : '○ local';
+
+  const renderMenuGroup = (section: 'Discover' | 'Manage' | 'Environment' | 'System', title: string) => {
+    const items = currentMenuItems.filter((i) => i.section === section);
+    return (
+      <Box flexDirection="column" marginBottom={1}>
+        <Text bold color={theme.dim}>
+          {title}
+        </Text>
+        <Box flexDirection="column" marginTop={0}>
+          {items.map((item) => {
+            const globalIdx = currentMenuItems.findIndex((m) => m.value === item.value);
+            const isCurrent = globalIdx === menuCursor;
+            return (
+              <Box key={item.value} flexDirection="row">
+                <Text color={isCurrent ? theme.primary : theme.dim}>
+                  {isCurrent ? ' ▸ ' : '   '}
+                </Text>
+                <Text bold={isCurrent} color={isCurrent ? theme.text : theme.secondary}>
+                  {item.label}
+                </Text>
+              </Box>
+            );
+          })}
+        </Box>
+      </Box>
+    );
+  };
 
   return (
-    <Box flexDirection="column" paddingX={1} height={rows} justifyContent="space-between">
+    <Box flexDirection="column" paddingX={2} paddingY={1} height={rows} justifyContent="space-between">
       <Box flexDirection="column">
-        {/* Compact Header */}
-        <Box flexDirection="column" marginBottom={1}>
-          <Text bold color={theme.accent}>Aman Intelligence</Text>
-          <Text color={theme.dim}>Assets</Text>
-          <Text>
-            MCPs: <Text bold>{stats.mcps}</Text> · Prompts: <Text bold>{stats.prompts}</Text> · Skills:{' '}
-            <Text bold>{stats.skills}</Text> · Packs: <Text bold>{stats.packs}</Text> · Stacks:{' '}
-            <Text bold>{stats.stacks}</Text>
-          </Text>
-          <Box flexDirection="row" marginTop={1}>
-            <Text>Storage: </Text>
-            <GithubIndicator isConnected={isConnected} repository={storageInfo.repo} />
+        {/* Top Identity Bar */}
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center">
+          <Box flexDirection="row">
+            <Text color={theme.primary} bold>▌ stowbox</Text>
+            <Text color={theme.dim}>  ·  local coding-agent toolbox</Text>
           </Box>
-          {storageInfo.repo && <Text color={theme.dim}>Repo: {storageInfo.repo}</Text>}
-          <Text color={theme.dim}>
-            Last sync: {lastSync} · Last backup: {lastBackup}
-          </Text>
-          {!isCompact && <Text color={theme.borderMuted}>────────────────────────────────────────────────────────────────────────</Text>}
+          <Text color={isConnected ? theme.success : theme.dim}>{storageBadge}</Text>
         </Box>
 
-        {/* Grouped Workflow List in 2 columns */}
-        <Box flexDirection="row" justifyContent="space-between">
-          {/* Left Column: Discover & Manage */}
-          <Box flexDirection="column" flexGrow={1} marginRight={2}>
-            <Text bold color={theme.accent}>DISCOVER</Text>
-            <Box flexDirection="column" marginLeft={2}>
-              {currentMenuItems.filter((i) => i.section === 'Discover').map((item) => {
-                const globalIdx = currentMenuItems.findIndex((m) => m.value === item.value);
-                const isCurrent = globalIdx === menuCursor;
-                return (
-                  <Box key={item.value} flexDirection="row">
-                    <Text color={isCurrent ? theme.primary : theme.dim}>
-                      {isCurrent ? ' › ' : '   '}
-                    </Text>
-                    <Text bold={isCurrent} color={isCurrent ? theme.text : theme.secondary}>
-                      {item.label}
-                    </Text>
-                  </Box>
-                );
-              })}
-            </Box>
+        {/* Compact Status / Inventory Strip */}
+        <Box
+          marginTop={1}
+          marginBottom={1}
+          paddingX={2}
+          paddingY={0}
+          borderStyle="round"
+          borderColor={theme.borderMuted}
+          flexDirection="row"
+          justifyContent="space-between"
+        >
+          <Text>
+            <Text color={theme.dim}>SKILLS </Text>
+            <Text bold color={theme.text}>{stats.skills}</Text>
+            <Text color={theme.borderMuted}>  │  </Text>
+            <Text color={theme.dim}>PROMPTS </Text>
+            <Text bold color={theme.text}>{stats.prompts}</Text>
+            <Text color={theme.borderMuted}>  │  </Text>
+            <Text color={theme.dim}>MCPS </Text>
+            <Text bold color={theme.text}>{stats.mcps}</Text>
+            <Text color={theme.borderMuted}>  │  </Text>
+            <Text color={theme.dim}>PACKS </Text>
+            <Text bold color={theme.text}>{stats.packs}</Text>
+            <Text color={theme.borderMuted}>  │  </Text>
+            <Text color={theme.dim}>STACKS </Text>
+            <Text bold color={theme.text}>{stats.stacks}</Text>
+          </Text>
+          {!isCompact && (
+            <Text color={theme.dim}>
+              sync: {lastSync}  ·  backup: {lastBackup}
+            </Text>
+          )}
+        </Box>
 
-            <Box marginTop={1} flexDirection="column">
-              <Text bold color={theme.accent}>MANAGE</Text>
-              <Box flexDirection="column" marginLeft={2}>
-                {currentMenuItems.filter((i) => i.section === 'Manage').map((item, idx) => {
-                  const globalIdx = currentMenuItems.findIndex((m) => m.value === item.value);
-                  const isCurrent = globalIdx === menuCursor;
-                  return (
-                    <Box key={item.value} flexDirection="row">
-                      <Text color={isCurrent ? theme.primary : theme.dim}>
-                        {isCurrent ? ' › ' : '   '}
-                      </Text>
-                      <Text bold={isCurrent} color={isCurrent ? theme.text : theme.secondary}>
-                        {item.label}
-                      </Text>
-                    </Box>
-                  );
-                })}
-              </Box>
-            </Box>
+        {/* Balanced 2-Column Command Grid */}
+        <Box flexDirection="row" justifyContent="space-between" marginTop={1}>
+          <Box flexDirection="column" flexGrow={1} marginRight={4}>
+            {renderMenuGroup('Discover', 'DISCOVER')}
+            {renderMenuGroup('Manage', 'MANAGE')}
           </Box>
 
-          {/* Right Column: Environment (5, 6) & System (7, 8, 9) */}
           <Box flexDirection="column" flexGrow={1}>
-            <Text bold color={theme.accent}>ENVIRONMENT</Text>
-            <Box flexDirection="column" marginLeft={2}>
-              {currentMenuItems.filter((i) => i.section === 'Environment').map((item) => {
-                const globalIdx = currentMenuItems.findIndex((m) => m.value === item.value);
-                const isCurrent = globalIdx === menuCursor;
-                return (
-                  <Box key={item.value} flexDirection="row">
-                    <Text color={isCurrent ? theme.primary : theme.dim}>
-                      {isCurrent ? ' › ' : '   '}
-                    </Text>
-                    <Text bold={isCurrent} color={isCurrent ? theme.text : theme.secondary}>
-                      {item.label}
-                    </Text>
-                  </Box>
-                );
-              })}
-            </Box>
-
-            <Box marginTop={1} flexDirection="column">
-              <Text bold color={theme.accent}>SYSTEM</Text>
-              <Box flexDirection="column" marginLeft={2}>
-                {currentMenuItems.filter((i) => i.section === 'System').map((item) => {
-                  const globalIdx = currentMenuItems.findIndex((m) => m.value === item.value);
-                  const isCurrent = globalIdx === menuCursor;
-                  return (
-                    <Box key={item.value} flexDirection="row">
-                      <Text color={isCurrent ? theme.primary : theme.dim}>
-                        {isCurrent ? ' › ' : '   '}
-                      </Text>
-                      <Text bold={isCurrent} color={isCurrent ? theme.text : theme.secondary}>
-                        {item.label}
-                      </Text>
-                    </Box>
-                  );
-                })}
-              </Box>
-            </Box>
+            {renderMenuGroup('Environment', 'ENVIRONMENT')}
+            {renderMenuGroup('System', 'SYSTEM')}
           </Box>
         </Box>
       </Box>
 
+      {/* Contextual Command Dock + Keybinding Footer */}
       <Box flexDirection="column">
-        {/* Description Panel */}
         {canShowDescriptions && (
-        <Box
-          flexDirection="column"
-          paddingX={2}
-          paddingY={1}
-          borderStyle="round"
-          borderColor={theme.borderMuted}
-          height={isCompact ? 0 : 5}
-          justifyContent="center"
-        >
-          <Text color={theme.text}>
-            {currentMenuItems[menuCursor]?.description || ''}
-          </Text>
-        </Box>
-
+          <Box
+            flexDirection="column"
+            paddingX={2}
+            paddingY={1}
+            borderStyle="round"
+            borderColor={theme.borderMuted}
+            marginBottom={1}
+          >
+            <Box flexDirection="row" justifyContent="space-between">
+              <Text color={theme.primary} bold>
+                {activeItem?.label || ''}
+              </Text>
+              {activeHint && (
+                <Text color={theme.dim}>
+                  $ {activeHint}
+                </Text>
+              )}
+            </Box>
+            <Text color={theme.secondary}>
+              {activeItem?.description || ''}
+            </Text>
+          </Box>
         )}
 
-        {/* Footer */}
-        <Box marginTop={isCompact ? 1 : 0}>
-          {isCompact ? <Text color={theme.dim}>↑↓ Navigate · Enter Select · Esc Back</Text> : <Text color={theme.dim}>↑↓←→ Navigate  ·  Enter Select  ·  Esc Back  ·  Q Quit</Text>}
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text color={theme.dim}>
+            {isCompact
+              ? '↑↓ move  ·  ↵ open  ·  esc back  ·  q quit'
+              : '↑↓←→ move   ·   ↵ open   ·   esc back   ·   q quit'}
+          </Text>
+          {!isCompact && (
+            <Text color={theme.dim}>
+              {storageInfo.repo ? storageInfo.repo : 'no account required'}
+            </Text>
+          )}
         </Box>
       </Box>
     </Box>
@@ -1740,9 +1752,9 @@ export async function dashboardCommand() {
 
   if (!process.stdin.isTTY) {
     if (!isReady) {
-      console.log(`\n  \x1b[31;1mAman Intelligence is not initialized yet.\x1b[0m`);
+      console.log(`\n  \x1b[31;1mStowbox is not initialized yet.\x1b[0m`);
       console.log(`  Run the following command to get started:\n`);
-      console.log(`  \x1b[38;2;255;157;35maman init\x1b[0m\n`);
+      console.log(`  \x1b[38;2;246;180;77mstowbox init --local\x1b[0m\n`);
       return;
     }
     const data = await scanAll(environmentPath, 'installed');
@@ -1751,7 +1763,7 @@ export async function dashboardCommand() {
     const projectStacks = await stackService.list('project');
     const storageStr = storage.type === 'github' ? `github: ${storage.repository}` : 'local';
 
-    console.log(`\n  \x1b[38;2;255;157;35mAman Intelligence — Asset Hub\x1b[0m`);
+    console.log(`\n  \x1b[38;2;246;180;77mStowbox — Local Toolbox\x1b[0m`);
     console.log(`  Path:        ${environmentPath}`);
     console.log(`  Storage:     ${storageStr}`);
     console.log(`  Assets:`);
@@ -1771,7 +1783,7 @@ export async function dashboardCommand() {
     console.log(`    Skills:    ${data.skills.length}`);
     console.log(`    Packs:     ${packRefs.size}`);
     console.log(`    Stacks:    ${localStacks.length + projectStacks.length}\n`);
-    console.log('  To open the interactive Asset Hub, run "aman" inside a TTY terminal.\n');
+    console.log('  To open the interactive dashboard, run "stowbox" inside a TTY terminal.\n');
     return;
   }
 

@@ -113,7 +113,7 @@ export async function exportCommand(args: string[], options: any) {
   const assetType = parseExportType(options.type);
 
   if (options.type && !assetType) {
-    console.log('  Usage: aman export [name] [--all] [--type skill|prompt|mcp]');
+    console.log('  Usage: stowbox export [name] [--all] [--type skill|prompt|mcp]');
     return;
   }
 

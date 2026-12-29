@@ -895,7 +895,7 @@ export async function browseCommand(args: string[] = [], options?: { list?: bool
   const columns = process.stdout.columns ?? 80;
 
   if (columns <= PLAIN_OUTPUT_MAX_COLUMNS) {
-    console.error('\n  Terminal too narrow for browse. Use: aman search <query>\n');
+    console.error('\n  Terminal too narrow for browse. Use: stowbox search <query>\n');
     process.exit(1);
   }
 
@@ -935,8 +935,8 @@ export async function browseCommand(args: string[] = [], options?: { list?: bool
 
     console.log('\n  \x1b[31;1mInteractive mode unavailable.\x1b[0m');
     console.log('  Use:');
-    console.log('    \x1b[33maman browse --list\x1b[0m');
-    console.log('    \x1b[33maman browse --json\x1b[0m\n');
+    console.log('    \x1b[33mstowbox browse --list\x1b[0m');
+    console.log('    \x1b[33mstowbox browse --json\x1b[0m\n');
     process.exit(1);
   }
 

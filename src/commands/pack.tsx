@@ -402,7 +402,7 @@ export async function packCommand(args: string[], options: any) {
   if (subcmd === 'create') {
     const name = args[1];
     if (!name) {
-      console.log('  Usage: aman pack create <name>');
+      console.log('  Usage: stowbox pack create <name>');
       return;
     }
     if (!process.stdin.isTTY) {
@@ -414,7 +414,7 @@ export async function packCommand(args: string[], options: any) {
   } else if (subcmd === 'inspect') {
     const packPath = args[1];
     if (!packPath) {
-      console.log('  Usage: aman pack inspect <file.amanpack>');
+      console.log('  Usage: stowbox pack inspect <file.amanpack>');
       return;
     }
     if (!process.stdin.isTTY) {
@@ -441,7 +441,7 @@ export async function packCommand(args: string[], options: any) {
   } else if (subcmd === 'install') {
     const packPath = args[1];
     if (!packPath) {
-      console.log('  Usage: aman pack install <file.amanpack>');
+      console.log('  Usage: stowbox pack install <file.amanpack>');
       return;
     }
     let scope: Scope | undefined = options.project || options.p
@@ -477,6 +477,6 @@ export async function packCommand(args: string[], options: any) {
     );
     await waitUntilExit();
   } else {
-    console.log('  Usage: aman pack <create|inspect|install> [args]');
+    console.log('  Usage: stowbox pack <create|inspect|install> [args]');
   }
 }
