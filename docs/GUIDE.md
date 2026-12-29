@@ -61,7 +61,7 @@ stowbox --version
 stowbox --help
 ```
 
-> **Note:** `npm link` installs both `stowbox` and the legacy `aman` alias globally. Once published to npm, the intended install command is `npm install --global @amandeavor/stowbox`.
+> **Note:** `npm link` installs both `stowbox` and the legacy `aman` alias globally. Once published to npm, the intended install command is `npm install --global stowbox`.
 
 ---
 
