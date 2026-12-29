@@ -107,4 +107,44 @@ describe('real CLI workflows', () => {
     expect(lock.assets[0].slug).toBe('@demo/review');
     expect(s.run('doctor', '--project', '--json').status).toBe(0);
   });
+
+  it('reports unreachable or conflicting HTTP/SSE MCP endpoints as non-fatal doctor warnings', () => {
+    const s = sandbox();
+    expect(s.run('init', '--project').status).toBe(0);
+    const mcpsDir = path.join(s.cwd, '.aman', 'mcps');
+    for (const [name, url] of [
+      ['alpha-sse', 'http://localhost:39123/sse?token=secret-query-token'],
+      ['beta-http', 'http://127.0.0.1:39123/mcp'],
+    ] as const) {
+      const dir = path.join(mcpsDir, name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        path.join(dir, 'metadata.json'),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: `00000000-0000-0000-0000-${name === 'alpha-sse' ? '000000000001' : '000000000002'}`,
+          slug: `@local/${name}`,
+          type: 'mcp',
+          name,
+          version: '1.0.0',
+          integrity: { algorithm: 'sha256', checksum: 'sha256:00', signature: null },
+        })
+      );
+      writeFileSync(
+        path.join(dir, 'mcp.json'),
+        JSON.stringify({ mcpServers: { [name]: { url } } })
+      );
+    }
+
+    const result = s.run('doctor', '--project', '--json');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain('secret-query-token');
+    const report = JSON.parse(result.stdout);
+    expect(report.summary.failed).toBe(0);
+    const endpointCheck = report.checks.find((c: { name: string }) => c.name === 'MCP endpoints');
+    expect(endpointCheck).toBeDefined();
+    expect(endpointCheck.status).toBe('warn');
+    expect(endpointCheck.endpoints).toHaveLength(2);
+    expect(endpointCheck.endpoints.every((ep: { conflict?: boolean }) => ep.conflict === true)).toBe(true);
+  });
 });

@@ -27,6 +27,37 @@ export const HealthReport: React.FC<HealthReportProps> = ({ checks }) => {
               </Box>
               <Text color={theme.dim}>{check.message}</Text>
             </Box>
+            {check.endpoints && check.endpoints.length > 0 && (
+              <Box flexDirection="column">
+                {check.endpoints.map((ep, j) => {
+                  const epOk = ep.reachable && !ep.conflict;
+                  const epIcon = epOk ? '✓' : '!';
+                  const epColor = epOk ? theme.success : theme.warning;
+                  const label =
+                    ep.serverName && ep.serverName !== ep.assetName
+                      ? `${ep.assetName}/${ep.serverName}`
+                      : ep.assetName;
+                  const statusText = ep.detail
+                    ? ep.detail
+                    : ep.statusCode
+                      ? `HTTP ${ep.statusCode}`
+                      : epOk
+                        ? 'reachable'
+                        : 'unreachable';
+
+                  return (
+                    <Box key={j}>
+                      <Text color={theme.dim}>    </Text>
+                      <Text color={epColor} bold>{epIcon} </Text>
+                      <Text color={theme.secondary}>{label}</Text>
+                      <Text color={theme.dim}>
+                        {` [${ep.transport.toUpperCase()}] ${ep.target} · ${statusText} (${ep.latencyMs}ms · ${ep.probedAt})`}
+                      </Text>
+                    </Box>
+                  );
+                })}
+              </Box>
+            )}
             {check.fix && (
               <Text color={theme.dim}>    Fix: {check.fix}</Text>
             )}
