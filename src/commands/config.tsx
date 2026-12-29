@@ -122,7 +122,7 @@ export async function configCommand(args: string[]) {
   } else if (subcmd === 'get') {
     const key = args[1] as any;
     if (!key) {
-      console.log('  Usage: aman config get <key>');
+      console.log('  Usage: stowbox config get <key>');
       return;
     }
     const val = configService.get(key);
@@ -135,7 +135,7 @@ export async function configCommand(args: string[]) {
     const key = args[1] as any;
     const value = args[2];
     if (!key || value === undefined) {
-      console.log('  Usage: aman config set <key> <value>');
+      console.log('  Usage: stowbox config set <key> <value>');
       return;
     }
 
@@ -158,6 +158,6 @@ export async function configCommand(args: string[]) {
     configService.reset();
     console.log('  ✓ Configuration reset to defaults.');
   } else {
-    console.log('  Unknown config command. Use: list, get, set, reset, or run "aman config" for interactive mode.');
+    console.log('  Unknown config command. Use: list, get, set, reset, or run "stowbox config" for interactive mode.');
   }
 }

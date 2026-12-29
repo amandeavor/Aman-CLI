@@ -35,7 +35,7 @@ export async function cacheCommand(args: string[]) {
     return;
   }
 
-  console.log('Usage: aman cache <status|clear>');
+  console.log('Usage: stowbox cache <status|clear>');
   process.exit(1);
 }
 

@@ -221,7 +221,7 @@ const InfoApp: React.FC<InfoAppProps> = ({ name }) => {
 export async function infoCommand(args: string[]) {
   const name = args.join(' ');
   if (!name) {
-    console.log('  Usage: aman info <name>');
+    console.log('  Usage: stowbox info <name>');
     console.log('  Works for skills, prompts, and MCPs (installed or registry catalog).');
     return;
   }

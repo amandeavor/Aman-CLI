@@ -178,7 +178,7 @@ async function completeGithubInit(repository: string, mode: GithubMode): Promise
 
 async function completeInitResult(result: InitResult, options: any): Promise<void> {
   if (result.action === 'exit') {
-    console.log('  Setup paused. Run aman init when ready.');
+    console.log('  Setup paused. Run stowbox init when ready.');
     return;
   }
 

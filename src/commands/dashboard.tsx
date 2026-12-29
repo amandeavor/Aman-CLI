@@ -518,7 +518,7 @@ const DashboardApp = () => {
     return (
       <Box flexDirection="column" paddingX={1} height={rows} justifyContent="space-between">
         <Box flexDirection="column">
-          <Text bold color={theme.accent}>Aman Intelligence</Text>
+          <Text bold color={theme.accent}>Stowbox</Text>
           <Box marginTop={1}>
             <Text bold>Quick Setup</Text>
           </Box>
