@@ -12,7 +12,8 @@ export async function ensureDir(dirPath: string): Promise<void> {
 export async function readJson<T>(filePath: string): Promise<T | null> {
   try {
     const data = await fs.readFile(filePath, 'utf-8');
-    return JSON.parse(data) as T;
+    // Strip UTF-8 BOM emitted by Windows PowerShell/editors so JSON.parse succeeds.
+    return JSON.parse(data.replace(/^\uFEFF/, '')) as T;
   } catch {
     return null;
   }

@@ -219,6 +219,7 @@ Stowbox ships with an official `SKILL.md` so AI coding agents (Claude Code, Curs
 stowbox skill print
 
 # Or install it into the current project / global environment
+# (also installs to .agents/skills/stowbox and .claude/skills/stowbox for auto-discovery)
 stowbox skill install --project --json
 
 # Instant local stack detection + matching skills from your trusted registry

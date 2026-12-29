@@ -1,4 +1,5 @@
 import path from 'path';
+import os from 'os';
 import { promises as fs } from 'fs';
 import { fileURLToPath } from 'url';
 import { exists, copyDir, ensureDir } from '../storage/filesystem.js';
@@ -47,15 +48,34 @@ export async function skillCommand(
       scope === 'project'
         ? await environmentService.ensureProjectEnvironment()
         : await environmentService.ensureActiveEnvironment();
-    const targetDir = path.join(root, 'skills', 'stowbox');
-    await ensureDir(targetDir);
-    await copyDir(SKILL_DIR, targetDir);
+
+    const baseDir = scope === 'project' ? process.cwd() : os.homedir();
+    const targets = [
+      path.join(root, 'skills', 'stowbox'),
+      // Standard auto-discovery locations for Antigravity/Codex and Claude Code.
+      path.join(baseDir, '.agents', 'skills', 'stowbox'),
+      path.join(baseDir, '.claude', 'skills', 'stowbox'),
+    ];
+
+    for (const targetDir of targets) {
+      await ensureDir(targetDir);
+      await copyDir(SKILL_DIR, targetDir);
+    }
 
     if (options.json) {
-      console.log(JSON.stringify({ ok: true, scope, path: targetDir, skill: 'stowbox' }, null, 2));
+      console.log(
+        JSON.stringify(
+          { ok: true, scope, path: targets[0], paths: targets, skill: 'stowbox' },
+          null,
+          2
+        )
+      );
     } else {
-      console.log(`Installed Stowbox agent skill → ${targetDir}`);
-      console.log('Point your AI coding agent at SKILL.md so it uses stowbox deterministically.');
+      console.log(`Installed Stowbox agent skill (${scope}):`);
+      for (const targetDir of targets) {
+        console.log(`  → ${targetDir}`);
+      }
+      console.log('New chats in Antigravity, Codex, and Claude Code can now auto-discover stowbox.');
     }
     return;
   }
