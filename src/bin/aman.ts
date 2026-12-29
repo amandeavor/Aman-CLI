@@ -22,11 +22,12 @@ import { syncCommand } from '../commands/sync.js';
 import { infoCommand } from '../commands/info.js';
 import { registryCommand } from '../commands/registry.js';
 import { cacheCommand } from '../commands/cache.js';
+import { skillCommand } from '../commands/skill.js';
 
 const KNOWN_COMMANDS = [
   'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
   'import', 'export', 'pack', 'stack', 'backup', 'doctor', 'config',
-  'sync', 'info', 'registry', 'help', 'version',
+  'sync', 'info', 'registry', 'skill', 'help', 'version',
 ];
 
 function suggestCommand(input: string): string | undefined {
@@ -176,6 +177,9 @@ async function main() {
       break;
     case 'registry':
       await registryCommand(preArgs.slice(1), options);
+      break;
+    case 'skill':
+      await skillCommand(args, options);
       break;
     case 'help':
       await helpCommand();

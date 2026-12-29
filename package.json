@@ -10,8 +10,10 @@
   },
   "files": [
     "dist",
+    "examples/stowbox-agent",
     "README.md",
     "LICENSE",
+    "docs/GUIDE.md",
     "docs/assets/aman-banner.svg"
   ],
   "engines": {
