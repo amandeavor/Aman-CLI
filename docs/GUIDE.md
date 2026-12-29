@@ -127,8 +127,10 @@ You should see `10 passed · 0 warnings · 0 failed` and a clean `.aman/aman.loc
 | `stowbox backup <save\|list\|restore\|delete>` | Save and restore environment snapshots |
 | `stowbox sync <push\|pull>` | Push/pull configured GitHub-backed storage |
 | `stowbox doctor [--project] [--json]` | Read-only environment diagnostics |
+| `stowbox suggest [--project\|--global] [--json]` | Detect workspace stack & suggest matching assets from your trusted registry |
+| `stowbox skill <print\|path\|install> [--project\|--global] [--json]` | Print, locate, or install the official Stowbox AI agent skill |
 | `stowbox config <cmd>` | View or change CLI settings |
-| `stowbox registry <cmd>` | Publish, deprecate, list, search, and resolve registry versions |
+| `stowbox registry <cmd> [--json]` | Publish, deprecate, list, search, and resolve registry versions |
 | `stowbox --version` / `-v` | Print CLI version |
 | `stowbox --help` / `-h` | Show help and options |
 
@@ -207,6 +209,27 @@ stowbox backup delete <backup-id> --yes
 ```
 
 Backup names are sanitized and all restore/delete paths are strictly confined inside `backups/`.
+
+### AI Agent-Native Workflow (`suggest` + `skill` + `--json`)
+
+Stowbox ships with an official `SKILL.md` so AI coding agents (Claude Code, Cursor, Codex, Antigravity, Copilot, Zed) know how to use Stowbox deterministically instead of running raw `git clone` / `cp`:
+
+```sh
+# Print SKILL.md to paste/pipe into an agent
+stowbox skill print
+
+# Or install it into the current project / global environment
+stowbox skill install --project --json
+
+# Instant local stack detection + matching skills from your trusted registry
+stowbox suggest --project --json
+```
+
+Recommended safe loop between you and your AI agent:
+
+1. **New workspace:** Agent runs `stowbox doctor --project --json` and `stowbox suggest --project --json` (local, instant, zero-token). It asks your permission before running `stowbox install @scope/name@X.Y.Z --project`.
+2. **New skill created:** Agent runs `stowbox registry publish <dir> --slug @scope/name --version 1.0.0 --type skill --json` locally. It asks your permission before running `stowbox sync push`.
+3. **Secret check before push:** `stowbox sync push` automatically scans for API keys, private keys, and tokens (reporting only `file:line [rule]` — never the secret value) and blocks the push if any are found.
 
 ### GitHub Sync Between Machines
 

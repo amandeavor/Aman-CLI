@@ -5,6 +5,8 @@ import path from 'path';
 import { copyDir, isPathSafe, readFrontmatter } from '../src/storage/filesystem.js';
 import { githubService } from '../src/services/github.service.js';
 import { FilesystemRegistryAdapter } from '../src/registry/filesystem-registry.adapter.js';
+import { scanForSecrets } from '../src/utils/secret-scan.js';
+import { detectWorkspaceStack } from '../src/commands/suggest.js';
 
 const tempRoots: string[] = [];
 
@@ -120,5 +122,34 @@ describe('security & filesystem hardening', () => {
     expect(second.record.id).toBe(first.record.id);
     const listed = await adapter.list({ slug: '@demo/immute' });
     expect(listed.versions.map((v) => v.version)).toEqual(['1.0.1', '1.0.0']);
+  });
+
+  it('scanForSecrets flags leaked tokens without exposing secret values', async () => {
+    const dir = await makeTempDir('stowbox-secret-');
+    const fakeToken = 'ghp_' + 'a1b2c3d4e5'.repeat(4);
+    await fs.writeFile(path.join(dir, 'SKILL.md'), `# Bad Skill\ntoken: ${fakeToken}\n`, 'utf8');
+    await fs.writeFile(path.join(dir, 'clean.md'), '# Clean Skill\nNo secrets here.\n', 'utf8');
+    await fs.writeFile(path.join(dir, 'mcp.local.json'), JSON.stringify({ TOKEN: fakeToken }), 'utf8');
+
+    const findings = await scanForSecrets(dir);
+    expect(findings.length).toBe(1);
+    expect(findings[0].file).toBe('SKILL.md');
+    expect(findings[0].line).toBe(2);
+    expect(findings[0].rule).toBe('github-token');
+    expect(JSON.stringify(findings)).not.toContain(fakeToken);
+  });
+
+  it('detectWorkspaceStack identifies frameworks from workspace marker files', async () => {
+    const dir = await makeTempDir('stowbox-stack-');
+    await fs.writeFile(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ dependencies: { react: '^19.0.0', next: '^16.0.0' }, devDependencies: { vitest: '^3.0.0' } }),
+      'utf8'
+    );
+    await fs.writeFile(path.join(dir, 'tsconfig.json'), '{}', 'utf8');
+    await fs.writeFile(path.join(dir, 'Dockerfile'), 'FROM node:22', 'utf8');
+
+    const stack = await detectWorkspaceStack(dir);
+    expect(stack).toEqual(['docker', 'nextjs', 'node', 'react', 'typescript', 'vitest']);
   });
 });

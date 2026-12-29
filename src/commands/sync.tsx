@@ -16,6 +16,7 @@ import { TooSmallScreen } from '../ui/components/TooSmallScreen.js';
 import { ProgressBar } from '../ui/animations/ProgressBar.js';
 import { TransitionScreen } from '../ui/animations/TransitionScreen.js';
 import { getErrorMessage } from '../utils/error-message.js';
+import { scanForSecrets } from '../utils/secret-scan.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -264,6 +265,13 @@ export const SyncApp: React.FC<SyncAppProps & { onBack?: () => void }> = ({ acti
           setProgress(50);
 
           try {
+            const findings = await scanForSecrets(repoDir);
+            if (findings.length > 0) {
+              const first = findings[0];
+              throw new Error(
+                `Push blocked: ${findings.length} potential secret(s) detected (e.g. ${first.file}:${first.line} [${first.rule}]). Move secrets into mcps/**/mcp.local.json before pushing.`
+              );
+            }
             await stageAndCommitIfDirty(repoDir);
             if (!active) return;
             setProgress(70);
@@ -548,6 +556,15 @@ export async function syncCommand(args: string[]) {
       const repoDir = environmentService.getActiveEnvironmentDir();
 
       if (action === 'push') {
+        const findings = await scanForSecrets(repoDir);
+        if (findings.length > 0) {
+          console.error(`  ✗ Push blocked: ${findings.length} potential secret(s) detected:`);
+          for (const finding of findings.slice(0, 5)) {
+            console.error(`    - ${finding.file}:${finding.line} [${finding.rule}]`);
+          }
+          console.error('  Move secrets into mcps/**/mcp.local.json before pushing. Secret values are never printed.');
+          process.exit(1);
+        }
         await stageAndCommitIfDirty(repoDir);
         await syncWithRemote(repoDir, 'push', false);
         console.log(`  ✓ Synced environment to ${storage.repository}`);

@@ -23,14 +23,15 @@ import { infoCommand } from '../commands/info.js';
 import { registryCommand } from '../commands/registry.js';
 import { cacheCommand } from '../commands/cache.js';
 import { skillCommand } from '../commands/skill.js';
+import { suggestCommand } from '../commands/suggest.js';
 
 const KNOWN_COMMANDS = [
   'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
   'import', 'export', 'pack', 'stack', 'backup', 'doctor', 'config',
-  'sync', 'info', 'registry', 'skill', 'help', 'version',
+  'sync', 'info', 'registry', 'skill', 'suggest', 'help', 'version',
 ];
 
-function suggestCommand(input: string): string | undefined {
+function findClosestCommand(input: string): string | undefined {
   const target = input.toLowerCase();
   let best: string | undefined;
   let bestDist = 3; // Only suggest within edit distance <= 2
@@ -181,12 +182,15 @@ async function main() {
     case 'skill':
       await skillCommand(args, options);
       break;
+    case 'suggest':
+      await suggestCommand(options);
+      break;
     case 'help':
       await helpCommand();
       break;
     default:
       if (cmd) {
-        const suggestion = suggestCommand(cmd);
+        const suggestion = findClosestCommand(cmd);
         console.error(
           suggestion
             ? `Unknown command: "${cmd}". Did you mean "${suggestion}"?`

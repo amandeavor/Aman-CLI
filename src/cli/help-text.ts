@@ -41,14 +41,16 @@ Commands:
   doctor              Read-only health checks with actionable next steps
   config <cmd>        Manage CLI settings
   registry <cmd>      Publish and query the canonical asset registry
+  suggest             Suggest matching assets from your registry for this repo
   skill <cmd>         Print, locate, or install the Stowbox AI agent skill
   ${cacheSection}
   help                Show this help
 
 Agent Skill:
-  stowbox skill print         Print SKILL.md for any AI coding agent
-  stowbox skill install       Install Stowbox skill into global or --project
-  stowbox registry ... --json Machine-readable JSON for agents and scripts
+  stowbox suggest --project --json   Detect workspace stack & suggest installs
+  stowbox skill print                Print SKILL.md for any AI coding agent
+  stowbox skill install              Install Stowbox skill into global or --project
+  stowbox registry ... --json        Machine-readable JSON for agents and scripts
 
 Registry:
   registry publish    Publish an immutable asset version
