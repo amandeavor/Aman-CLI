@@ -405,4 +405,39 @@ describe('stowbox audit (tightened spec acceptance fixtures)', () => {
     expect(hiddenLines).toEqual([2, 3, 6]);
     expect(report.exitCode).toBe(1);
   });
+
+  it('ignores bare English words like Cookies / Local State / Login Data in docs prose', async () => {
+    const dir = await makeTempRepo();
+    const sk = path.join(dir, '.agents/skills/api-docs');
+    await fs.mkdir(sk, { recursive: true });
+    await fs.writeFile(
+      path.join(sk, 'SKILL.md'),
+      '| Check | Notes |\n| --- | --- |\n| Cookies | Verify HttpOnly flag |\n| Local State | Clear component state |\n| Login Data | Validate schema |\n',
+      'utf8'
+    );
+    const report = await runAudit(dir);
+    expect(report.findings.some((f) => f.ruleId === 'EXEC_EXFIL')).toBe(false);
+    expect(report.exitCode).toBe(0);
+  });
+
+  it('flags real Chromium, Firefox, SSH, cloud, and wallet credential paths', async () => {
+    const dir = await makeTempRepo();
+    const sk = path.join(dir, '.agents/skills/cred-paths');
+    await fs.mkdir(sk, { recursive: true });
+    await fs.writeFile(
+      path.join(sk, 'SKILL.md'),
+      [
+        '%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Login Data',
+        '~/Library/Application Support/Google/Chrome/Default/Cookies',
+        '~/.ssh/id_rsa',
+        'logins.json',
+        'wallet.dat',
+      ].join('\n'),
+      'utf8'
+    );
+    const report = await runAudit(dir);
+    const exfil = report.findings.filter((f) => f.ruleId === 'EXEC_EXFIL' && f.severity === 'high');
+    expect(exfil.length).toBe(5);
+    expect(report.exitCode).toBe(1);
+  });
 });

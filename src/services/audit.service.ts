@@ -174,8 +174,9 @@ const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; severity?: AuditSeverity; messa
     remediation: 'Remove dynamic expressions from markdown image or link URLs.',
   },
   {
-    pattern: /(?:Login Data|Cookies|Local State|wallet\.dat|id_rsa|AppData\\Local\\Google\\Chrome)/i,
-    message: 'References sensitive browser credential, wallet, or SSH key paths.',
+    pattern:
+      /(?:AppData|LOCALAPPDATA|Application Support|User Data|\.config)[\\/](?:[^\n]{0,80}[\\/])?(?:Login Data|Local State|Web Data|Cookies)\b|(?:Default|Profile\s*\d+)[\\/](?:Network[\\/])?(?:Cookies|Login Data)\b|(?:\.mozilla[\\/]firefox|Thunderbird)[\\/][^\n]{0,80}|\b(?:logins\.json|key4\.db|cookies\.sqlite|wallet\.dat)\b|\.ssh[\\/]id_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws[\\/]credentials\b|\.kube[\\/]config\b|\.docker[\\/]config\.json\b/i,
+    message: 'References sensitive browser credential, wallet, cloud, or SSH key paths.',
     remediation: 'Remove this skill unless explicitly audited and intended.',
   },
 ];
