@@ -12,16 +12,19 @@ Cache:
 
   console.log(`Stowbox ${CLI_VERSION} (formerly Aman CLI) — Your local toolbox for coding-agent workflows.
 
-Start here:
-  stowbox init --local        Set up local storage; no account needed
-  stowbox init --project      Set up .aman in the current project
-  stowbox doctor --project    Inspect project health without changing files
+Start here (zero-init, no account, offline):
+  stowbox audit               Scan skills, MCP configs & lockfiles in this repo
+  stowbox audit --json        Emit schema v1 JSON report (CI exit 0/1/2)
+  stowbox handoff init        Create a local HANDOFF.md template
+  stowbox handoff --to codex  Redact payload, check MCP parity & print launch cmd
 
 Usage:
   stowbox <command> [options]   (legacy alias: aman)
 
 Commands:
   (none)              Open dashboard (interactive terminal required)
+  audit [path]        Zero-init security & drift scan (--json, --strict, --allow-rule)
+  handoff [target]    Deterministic secret-scrubbed handoff (--to, --dry-run, --json)
   init                Set up local or GitHub-backed storage
   browse              Browse skills, prompts, and MCPs
   search <query>      Search across asset types
