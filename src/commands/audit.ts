@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { runAudit, type AuditReport } from '../services/audit.service.js';
+import { runAudit, KNOWN_AUDIT_RULE_IDS, type AuditReport } from '../services/audit.service.js';
 
 export interface AuditOptions {
   json?: boolean;
@@ -60,11 +60,16 @@ function renderAuditText(report: AuditReport): void {
 
 export async function auditCommand(args: string[] = [], options: AuditOptions = {}): Promise<void> {
   const targetDir = args[0] || process.cwd();
+  const allowRules = normalizeAllowRules(options.allowRule);
+  const unknownRules = allowRules.filter((r) => !KNOWN_AUDIT_RULE_IDS.has(r.toUpperCase()));
+  if (unknownRules.length > 0 && !options.json) {
+    console.error(chalk.yellow(`Warning: unknown --allow-rule ID(s): ${unknownRules.join(', ')}`));
+  }
   let report: AuditReport;
   try {
     report = await runAudit(targetDir, {
       strict: Boolean(options.strict),
-      allowRules: normalizeAllowRules(options.allowRule),
+      allowRules,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

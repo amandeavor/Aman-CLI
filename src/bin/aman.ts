@@ -3,29 +3,6 @@ import meow from 'meow';
 import { CLI_VERSION } from '../cli/version.js';
 import { printHelpText } from '../cli/help-text.js';
 import { ensureGlobalDirs } from '../config/paths.js';
-import { dashboardCommand } from '../commands/dashboard.js';
-import { browseCommand } from '../commands/browse.js';
-import { searchCommand } from '../commands/search.js';
-import { installCommand } from '../commands/install.js';
-import { removeCommand } from '../commands/remove.js';
-import { updateCommand } from '../commands/update.js';
-import { importCommand } from '../commands/import.js';
-import { exportCommand } from '../commands/export.js';
-import { packCommand } from '../commands/pack.js';
-import { stackCommand } from '../commands/stack.js';
-import { backupCommand } from '../commands/backup.js';
-import { doctorCommand } from '../commands/doctor.js';
-import { configCommand } from '../commands/config.js';
-import { helpCommand } from '../commands/help.js';
-import { initCommand } from '../commands/init.js';
-import { syncCommand } from '../commands/sync.js';
-import { infoCommand } from '../commands/info.js';
-import { registryCommand } from '../commands/registry.js';
-import { cacheCommand } from '../commands/cache.js';
-import { skillCommand } from '../commands/skill.js';
-import { suggestCommand } from '../commands/suggest.js';
-import { auditCommand } from '../commands/audit.js';
-import { handoffCommand } from '../commands/handoff.js';
 
 const KNOWN_COMMANDS = [
   'audit', 'handoff', 'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
@@ -133,73 +110,73 @@ async function main() {
   switch (cmd) {
     case undefined:
       if (!process.stdin.isTTY || !process.stdout.isTTY) printHelpText();
-      else await dashboardCommand();
+      else await (await import('../commands/dashboard.js')).dashboardCommand();
       break;
     case 'audit':
-      await auditCommand(args, options);
+      await (await import('../commands/audit.js')).auditCommand(args, options);
       break;
     case 'handoff':
-      await handoffCommand(args, options);
+      await (await import('../commands/handoff.js')).handoffCommand(args, options);
       break;
     case 'init':
-      await initCommand(args, options);
+      await (await import('../commands/init.js')).initCommand(args, options);
       break;
     case 'browse':
-      await browseCommand(args, options);
+      await (await import('../commands/browse.js')).browseCommand(args, options);
       break;
     case 'search':
-      await searchCommand(args, options);
+      await (await import('../commands/search.js')).searchCommand(args, options);
       break;
     case 'cache':
-      await cacheCommand(args);
+      await (await import('../commands/cache.js')).cacheCommand(args);
       break;
     case 'install':
-      await installCommand(args, options);
+      await (await import('../commands/install.js')).installCommand(args, options);
       break;
     case 'remove':
-      await removeCommand(args, options);
+      await (await import('../commands/remove.js')).removeCommand(args, options);
       break;
     case 'update':
-      await updateCommand(args, options);
+      await (await import('../commands/update.js')).updateCommand(args, options);
       break;
     case 'import':
-      await importCommand(args, options);
+      await (await import('../commands/import.js')).importCommand(args, options);
       break;
     case 'export':
-      await exportCommand(args, options);
+      await (await import('../commands/export.js')).exportCommand(args, options);
       break;
     case 'pack':
-      await packCommand(args, options);
+      await (await import('../commands/pack.js')).packCommand(args, options);
       break;
     case 'stack':
-      await stackCommand(args, options);
+      await (await import('../commands/stack.js')).stackCommand(args, options);
       break;
     case 'backup':
-      await backupCommand(args, options);
+      await (await import('../commands/backup.js')).backupCommand(args, options);
       break;
     case 'doctor':
-      await doctorCommand(options);
+      await (await import('../commands/doctor.js')).doctorCommand(options);
       break;
     case 'config':
-      await configCommand(args);
+      await (await import('../commands/config.js')).configCommand(args);
       break;
     case 'sync':
-      await syncCommand(args);
+      await (await import('../commands/sync.js')).syncCommand(args);
       break;
     case 'info':
-      await infoCommand(args);
+      await (await import('../commands/info.js')).infoCommand(args);
       break;
     case 'registry':
-      await registryCommand(preArgs.slice(1), options);
+      await (await import('../commands/registry.js')).registryCommand(preArgs.slice(1), options);
       break;
     case 'skill':
-      await skillCommand(args, options);
+      await (await import('../commands/skill.js')).skillCommand(args, options);
       break;
     case 'suggest':
-      await suggestCommand(options);
+      await (await import('../commands/suggest.js')).suggestCommand(options);
       break;
     case 'help':
-      await helpCommand();
+      await (await import('../commands/help.js')).helpCommand();
       break;
     default:
       if (cmd) {
@@ -214,7 +191,7 @@ async function main() {
         printHelpText();
         process.exit(cmd ? 1 : 0);
       }
-      await helpCommand();
+      await (await import('../commands/help.js')).helpCommand();
       if (cmd) process.exit(1);
   }
 }

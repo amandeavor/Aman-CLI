@@ -49,11 +49,15 @@ function renderHandoffText(res: HandoffPayload): void {
     console.log(chalk.yellow('! Target parity:') + ` no AGENTS.md or shared skill dir found for ${p.target}`);
   }
 
-  if (p.missingInTarget.length > 0) {
+  if (res.parity.missingInTarget.length > 0) {
     console.log(
       chalk.yellow('! MCP parity:') +
         ` ${p.target} config is missing server(s): ${p.missingInTarget.join(', ')}`
     );
+  }
+
+  for (const w of res.warnings) {
+    console.log(chalk.yellow('! Warning: ') + chalk.dim(w));
   }
 
   if (res.dryRun) {

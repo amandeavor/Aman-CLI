@@ -90,28 +90,62 @@ export function parseJsonc<T = unknown>(input: string): T {
 }
 
 /**
+ * Decodes a Buffer into UTF-8 text, supporting UTF-16LE BOM (PowerShell default),
+ * UTF-16BE BOM, and UTF-8 BOM. Returns null for true binary files (NUL bytes without UTF-16 BOM).
+ */
+export function decodeTextBuffer(buf: Buffer): string | null {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return buf.subarray(2).toString('utf16le');
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    // Swap byte pairs to decode UTF-16BE safely in Node
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    return swapped.toString('utf16le');
+  }
+  if (buf.includes(0)) return null;
+  const text = buf.toString('utf8');
+  return text.startsWith('\uFEFF') ? text.slice(1) : text;
+}
+
+function getKeyCI(obj: Record<string, unknown>, key: string): unknown {
+  if (key in obj) return obj[key];
+  const lower = key.toLowerCase();
+  for (const k of Object.keys(obj)) {
+    if (k.toLowerCase() === lower) return obj[k];
+  }
+  return undefined;
+}
+
+/**
  * Resolves the MCP servers map from JSON/JSONC objects across:
  * - Standard: `{ mcpServers: { <name>: {...} } }`
  * - VS Code: `{ servers: { <name>: {...} } }`
  * - OpenCode V1: `{ mcp: { <name>: {...} } }`
  * - OpenCode V2: `{ mcp: { servers: { <name>: {...} } } }`
+ * Case-insensitive on top-level keys (CVE-2026-27896).
  */
 export function resolveMcpServersMap(obj: unknown): Record<string, Record<string, unknown>> {
   if (!obj || typeof obj !== 'object') return {};
   const record = obj as Record<string, unknown>;
-  let raw: unknown = record.mcpServers ?? record.servers ?? record.mcp;
+  const mcpVal = getKeyCI(record, 'mcp');
+  let raw: unknown = getKeyCI(record, 'mcpServers') ?? getKeyCI(record, 'servers') ?? mcpVal;
   if (!raw || typeof raw !== 'object') return {};
 
   // Handle OpenCode V2 nested `mcp.servers.<name>` without returning a bogus "servers" entry
-  if (record.mcp && typeof record.mcp === 'object') {
-    const mcpObj = record.mcp as Record<string, unknown>;
-    if (mcpObj.servers && typeof mcpObj.servers === 'object' && !Array.isArray(mcpObj.servers)) {
-      const candidate = mcpObj.servers as Record<string, unknown>;
+  if (mcpVal && typeof mcpVal === 'object') {
+    const mcpObj = mcpVal as Record<string, unknown>;
+    const nestedServers = getKeyCI(mcpObj, 'servers');
+    if (nestedServers && typeof nestedServers === 'object' && !Array.isArray(nestedServers)) {
+      const candidate = nestedServers as Record<string, unknown>;
       // Confirm it looks like a nested server map (no direct server fields like type/command/url)
       if (
-        typeof candidate.type !== 'string' &&
-        typeof candidate.command !== 'string' &&
-        typeof candidate.url !== 'string'
+        typeof getKeyCI(candidate, 'type') !== 'string' &&
+        typeof getKeyCI(candidate, 'command') !== 'string' &&
+        typeof getKeyCI(candidate, 'url') !== 'string'
       ) {
         raw = candidate;
       }
