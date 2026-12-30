@@ -163,6 +163,14 @@ describe('stowbox handoff (deterministic cross-agent protocol)', () => {
     expect(text).not.toContain(b64Env);
     expect(text).not.toContain('c:/users/alice');
     expect(text).not.toContain('\\\\fileserver\\share');
+
+    // Also handle truncated/unclosed PEM blocks & double-escaped JSON tokens
+    const trunc = redactPayload(
+      `-----BEGIN PRIVATE KEY-----\n${pemBody}\nNext: src/app.ts\n\\"token\\":\\"escaped_secret_12345\\"`
+    );
+    expect(trunc.text).not.toContain(pemBody);
+    expect(trunc.text).not.toContain('escaped_secret_12345');
+    expect(trunc.text).toContain('src/app.ts');
   });
 
   it('warns when HANDOFF.md exceeds 32 KB', async () => {

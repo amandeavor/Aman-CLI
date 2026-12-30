@@ -82,7 +82,7 @@ export const HANDOFF_TEMPLATE = `# Handoff
 const EXTRA_REDACTION_RULES: Array<{ rule: string; pattern: RegExp; replace: (...args: string[]) => string }> = [
   {
     rule: 'private-key-block',
-    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g,
+    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----(?:[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]{16,}){1,})/g,
     replace: () => '[REDACTED:private-key-block]',
   },
   {
@@ -95,8 +95,8 @@ const EXTRA_REDACTION_RULES: Array<{ rule: string; pattern: RegExp; replace: (..
   },
   {
     rule: 'json-secret-field',
-    pattern: /"(token|api[_-]?key|access[_-]?token|secret|password|auth(?:orization)?)"\s*:\s*"([^"]{6,})"/gi,
-    replace: (_m, key) => `"${key}":"[REDACTED:json-secret-field]"`,
+    pattern: /(\\?")(token|api[_-]?key|access[_-]?token|secret|password|auth(?:orization)?)\1\s*:\s*\1([^"\\]{6,})\1/gi,
+    replace: (_m, q, key) => `${q}${key}${q}:${q}[REDACTED:json-secret-field]${q}`,
   },
   {
     rule: 'url-encoded-token',
