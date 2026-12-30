@@ -215,7 +215,7 @@ export async function checkTargetParity(root: string, target: HandoffTarget): Pr
     mcpConfigs.push(rel);
     try {
       const content = await fs.readFile(full, 'utf8');
-      const names = extractMcpServerNames(content, rel);
+      const names = extractMcpServerNames(content, rel, { activeOnly: true });
       configuredMcpServers[rel] = names;
       for (const n of names) {
         allServers.add(n);

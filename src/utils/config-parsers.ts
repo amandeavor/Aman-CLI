@@ -107,8 +107,12 @@ export function resolveMcpServersMap(obj: unknown): Record<string, Record<string
     const mcpObj = record.mcp as Record<string, unknown>;
     if (mcpObj.servers && typeof mcpObj.servers === 'object' && !Array.isArray(mcpObj.servers)) {
       const candidate = mcpObj.servers as Record<string, unknown>;
-      // Confirm it looks like a server map (no direct command/url string on mcp.servers itself)
-      if (typeof candidate.command !== 'string' && typeof candidate.url !== 'string') {
+      // Confirm it looks like a nested server map (no direct server fields like type/command/url)
+      if (
+        typeof candidate.type !== 'string' &&
+        typeof candidate.command !== 'string' &&
+        typeof candidate.url !== 'string'
+      ) {
         raw = candidate;
       }
     }
@@ -125,8 +129,14 @@ export function resolveMcpServersMap(obj: unknown): Record<string, Record<string
 
 /**
  * Extracts MCP server names from JSON/JSONC or TOML configs.
+ * When `activeOnly` is true, excludes servers marked `disabled: true` (OpenCode V2)
+ * or `enabled: false` (OpenCode V1).
  */
-export function extractMcpServerNames(content: string, filePath: string): string[] {
+export function extractMcpServerNames(
+  content: string,
+  filePath: string,
+  options: { activeOnly?: boolean } = {}
+): string[] {
   const lower = filePath.toLowerCase();
   if (lower.endsWith('.toml')) {
     const names = new Set<string>();
@@ -140,7 +150,15 @@ export function extractMcpServerNames(content: string, filePath: string): string
 
   try {
     const obj = parseJsonc<Record<string, unknown>>(content);
-    return Object.keys(resolveMcpServersMap(obj));
+    const map = resolveMcpServersMap(obj);
+    return Object.entries(map)
+      .filter(([, cfg]) => {
+        if (!options.activeOnly) return true;
+        if (cfg.disabled === true) return false;
+        if (cfg.enabled === false) return false;
+        return true;
+      })
+      .map(([name]) => name);
   } catch {
     return [];
   }

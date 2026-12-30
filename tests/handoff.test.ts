@@ -118,7 +118,7 @@ describe('stowbox handoff (deterministic cross-agent protocol)', () => {
     );
     await fs.writeFile(
       path.join(dir, 'opencode.jsonc'),
-      `{ "mcp": { "servers": { "github": { "url": "https://gh.example/mcp" }, }, }, }`
+      `{ "mcp": { "servers": { "github": { "url": "https://gh.example/mcp" }, "disabledOne": { "url": "https://off.example/mcp", "disabled": true }, "offV1": { "url": "https://off1.example/mcp", "enabled": false }, }, }, }`
     );
 
     const res = await buildHandoff({ rootDir: dir, target: 'opencode', dryRun: true });
@@ -129,5 +129,15 @@ describe('stowbox handoff (deterministic cross-agent protocol)', () => {
     expect(res.payload).not.toContain('/home/bob');
     expect(res.payload).not.toContain('C:\\Users\\Bob');
     expect(res.redactions.total).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps a literal server named "servers" with type field in OpenCode V1', async () => {
+    const dir = await makeTempRepo();
+    await fs.writeFile(
+      path.join(dir, 'opencode.jsonc'),
+      `{ "mcp": { "servers": { "type": "remote", "url": "https://example.com/mcp" } } }`
+    );
+    const res = await buildHandoff({ rootDir: dir, target: 'opencode', dryRun: true });
+    expect(res.parity.configuredMcpServers['opencode.jsonc']).toEqual(['servers']);
   });
 });

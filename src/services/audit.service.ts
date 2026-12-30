@@ -639,15 +639,16 @@ async function auditSkillsLock(
       ];
       for (const skillDir of candidates) {
         if (!(await exists(skillDir))) continue;
-        const actualRaw = await computeSkillLockV2Hash(skillDir, false);
-        if (!actualRaw || actualRaw === rawHash) break;
+        // skills-lock.json v2 normalizes CRLF -> LF inside the digest, so compare LF-normalized first.
         const actualLf = await computeSkillLockV2Hash(skillDir, true);
-        if (actualLf === rawHash) {
+        if (!actualLf || actualLf === rawHash) break;
+        const actualRaw = await computeSkillLockV2Hash(skillDir, false);
+        if (actualRaw === rawHash) {
           findings.push({
             ruleId: 'HASH_EOL_MISMATCH',
             severity: 'warn',
             file: toPosixRel(root, skillDir),
-            message: `Skill "${name}" hash differs only by line endings (CRLF vs LF).`,
+            message: `Skill "${name}" hash matches raw CRLF bytes only (expected LF-normalized v2 digest).`,
             remediation: 'Check Git core.autocrlf settings or add a .gitattributes rule enforcing LF.',
           });
         } else {

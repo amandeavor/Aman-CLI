@@ -66,7 +66,7 @@ describe('stowbox audit (tightened spec acceptance fixtures)', () => {
     expect(report.summary.info).toBeGreaterThanOrEqual(1); // loopback http info
   });
 
-  it('distinguishes Windows CRLF drift (HASH_EOL_MISMATCH warn) from real tampering (HASH_CONTENT_MISMATCH high)', async () => {
+  it('passes clean Windows CRLF v2 checkout and flags actual modified bytes as HASH_CONTENT_MISMATCH', async () => {
     const dir = await makeTempRepo();
     const skillDir = path.join(dir, '.agents/skills/eol-demo');
     await fs.mkdir(skillDir, { recursive: true });
@@ -89,7 +89,7 @@ describe('stowbox audit (tightened spec acceptance fixtures)', () => {
     );
 
     const eolReport = await runAudit(dir);
-    expect(eolReport.findings.some((f) => f.ruleId === 'HASH_EOL_MISMATCH' && f.severity === 'warn')).toBe(true);
+    expect(eolReport.findings.some((f) => f.ruleId === 'HASH_EOL_MISMATCH')).toBe(false);
     expect(eolReport.findings.some((f) => f.ruleId === 'HASH_CONTENT_MISMATCH')).toBe(false);
     expect(eolReport.exitCode).toBe(0);
 
