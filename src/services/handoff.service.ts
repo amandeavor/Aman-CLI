@@ -272,6 +272,8 @@ export async function checkTargetParity(root: string, target: HandoffTarget): Pr
       ? [...allServers].filter((n) => !targetServers.has(n)).sort()
       : [];
 
+  const hasTargetMcpConfig = mcpConfigs.some((rel) => targetFiles.has(rel));
+
   return {
     target,
     instructionFiles,
@@ -279,7 +281,7 @@ export async function checkTargetParity(root: string, target: HandoffTarget): Pr
     mcpConfigs,
     configuredMcpServers,
     missingInTarget,
-    ready: instructionFiles.length > 0 || skillPaths.length > 0,
+    ready: instructionFiles.length > 0 || skillPaths.length > 0 || hasTargetMcpConfig,
   };
 }
 

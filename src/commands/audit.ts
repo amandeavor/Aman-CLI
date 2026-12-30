@@ -26,6 +26,14 @@ function renderAuditText(report: AuditReport): void {
   console.log('');
 
   if (findings.length === 0) {
+    if (summary.filesScanned === 0 && summary.filesSkipped === 0) {
+      console.log(chalk.dim('No standard agent configs or skill folders found (0 scanned).'));
+      console.log(
+        chalk.dim('  Checked: .agents/, .claude/, .codex/, .cursor/, .opencode/, opencode.json(c), .mcp.json, skills-lock.json, AGENTS.md')
+      );
+      console.log('');
+      return;
+    }
     console.log(chalk.green('✓ Clean') + chalk.dim(' — no high-risk or advisory issues detected.'));
     console.log('');
     return;

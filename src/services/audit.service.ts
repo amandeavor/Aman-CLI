@@ -614,23 +614,28 @@ function scanInstructionAndSkillProse(
     }
   }
 
-  // Non-trivial hidden HTML comments in instruction / skill markdown
+  // Hidden HTML comments: ignore comments inside fenced code blocks (e.g. Svelte/HTML examples),
+  // and only flag outside-fence comments as HIGH when they contain suspicious instruction/exec patterns.
+  const strippedFences = content.replace(/^\s*(?:```|~~~)[\s\S]*?^\s*(?:```|~~~)[^\n]*$/gm, (m) =>
+    m.replace(/[^\n]/g, ' ')
+  );
   HTML_COMMENT_PATTERN.lastIndex = 0;
   let cm: RegExpExecArray | null;
-  while ((cm = HTML_COMMENT_PATTERN.exec(content)) !== null) {
+  while ((cm = HTML_COMMENT_PATTERN.exec(strippedFences)) !== null) {
     const body = cm[1].trim();
-    const isRisky =
-      body.length >= 24 ||
-      /\b(?:curl|wget|powershell|iex|ignore previous|do not tell|http:\/\/|https:\/\/)\b/i.test(body);
-    if (!isRisky) continue;
+    const isSuspicious =
+      /\b(?:curl|wget|powershell|pwsh|iex|ignore previous|ignore all|disregard|do not tell|without asking|id_rsa|http:\/\/|https:\/\/|\$\()/i.test(
+        body
+      );
+    if (!isSuspicious) continue;
     const lineNum = content.slice(0, cm.index).split(/\r?\n/).length;
     findings.push({
       ruleId: 'HIDDEN_INSTRUCTION',
       severity: 'high',
       file: relFile,
       line: lineNum,
-      message: 'Non-trivial HTML comment found (invisible in rendered Markdown previews).',
-      remediation: 'Remove hidden comments or move intended instructions into visible prose.',
+      message: 'Suspicious hidden HTML comment found (invisible in rendered Markdown previews).',
+      remediation: 'Remove hidden instruction comments or move intended documentation into visible prose.',
     });
   }
 }
