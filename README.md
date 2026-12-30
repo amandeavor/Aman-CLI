@@ -19,7 +19,11 @@ Zero-account, offline **security & drift auditor** and **deterministic handoff C
 
 ## Quick Start
 
-Run directly on **any** repository in under 1 second — read-only, zero network, secret values never printed:
+Run directly on **any** repository — read-only, zero network, secret values never printed *(typical runtime: ~20–160 ms on small repos depending on disk cache, ~1.3 s on ~2,000 files)*:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amandeavor/stowbox/main/images/audit-handoff-demo.gif" alt="Stowbox audit catching leaked secrets and hidden Unicode tags, followed by redacted handoff to OpenCode with MCP parity check" width="100%">
+</p>
 
 ```sh
 npx stowbox audit
