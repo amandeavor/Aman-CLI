@@ -140,4 +140,36 @@ describe('stowbox handoff (deterministic cross-agent protocol)', () => {
     const res = await buildHandoff({ rootDir: dir, target: 'opencode', dryRun: true });
     expect(res.parity.configuredMcpServers['opencode.jsonc']).toEqual(['servers']);
   });
+
+  it('redacts full PEM blocks, DB connection strings, JSON secret fields, URL-encoded/base64 tokens, lowercase Windows and UNC paths', () => {
+    const pemBody = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw';
+    const b64Env = Buffer.from('SECRET_TOKEN=rt_b64_secret_val_99999').toString('base64');
+    const urlEnc = 'sk%2Dproj%2DRtUrlEncFake1234567890abcd';
+    const raw = [
+      `-----BEGIN PRIVATE KEY-----\n${pemBody}\n-----END PRIVATE KEY-----`,
+      'DATABASE_URL=postgres://admin:DbPass999!@db.local:5432/prod',
+      '{"token":"json_secret_value_12345"}',
+      `enc=${urlEnc}`,
+      `b64=${b64Env}`,
+      'win=c:/users/alice/dev/app.ts',
+      'unc=\\\\fileserver\\share\\keys.txt',
+    ].join('\n');
+
+    const { text } = redactPayload(raw);
+    expect(text).not.toContain(pemBody);
+    expect(text).not.toContain('DbPass999!');
+    expect(text).not.toContain('json_secret_value_12345');
+    expect(text).not.toContain(urlEnc);
+    expect(text).not.toContain(b64Env);
+    expect(text).not.toContain('c:/users/alice');
+    expect(text).not.toContain('\\\\fileserver\\share');
+  });
+
+  it('warns when HANDOFF.md exceeds 32 KB', async () => {
+    const dir = await makeTempRepo();
+    await fs.writeFile(path.join(dir, 'HANDOFF.md'), '# Handoff\n' + 'x'.repeat(40 * 1024), 'utf8');
+    const res = await buildHandoff({ rootDir: dir, target: 'codex', dryRun: true });
+    expect(res.warnings.length).toBeGreaterThan(0);
+    expect(res.warnings[0]).toContain('32 KB');
+  });
 });

@@ -40,6 +40,7 @@ export interface HandoffPayload {
   handoffFound: boolean;
   handoffIgnored: boolean | null;
   dryRun: boolean;
+  warnings: string[];
   stats: {
     bytes: number;
     estimatedTokens: number;
@@ -80,6 +81,29 @@ export const HANDOFF_TEMPLATE = `# Handoff
 
 const EXTRA_REDACTION_RULES: Array<{ rule: string; pattern: RegExp; replace: (...args: string[]) => string }> = [
   {
+    rule: 'private-key-block',
+    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g,
+    replace: () => '[REDACTED:private-key-block]',
+  },
+  {
+    rule: 'connection-string',
+    pattern: /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|amqp):\/\/([^:\s"']+):([^@\s"']+)@/gi,
+    replace: (_m, user) => {
+      const proto = _m.slice(0, _m.indexOf('://') + 3);
+      return `${proto}${user}:[REDACTED:connection-string]@`;
+    },
+  },
+  {
+    rule: 'json-secret-field',
+    pattern: /"(token|api[_-]?key|access[_-]?token|secret|password|auth(?:orization)?)"\s*:\s*"([^"]{6,})"/gi,
+    replace: (_m, key) => `"${key}":"[REDACTED:json-secret-field]"`,
+  },
+  {
+    rule: 'url-encoded-token',
+    pattern: /\b(?:sk%2[dD](?:proj%2[dD]|ant%2[dD])?|ghp%5[fF]|github_pat%5[fF])[A-Za-z0-9%_\-]{20,}/g,
+    replace: () => '[REDACTED:url-encoded-token]',
+  },
+  {
     rule: 'env-secret-assignment',
     pattern: /\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY)[A-Z0-9_]*)\s*=\s*["']?([^\s"']{6,})["']?/g,
     replace: (_m, key) => `${key}=[REDACTED:env-secret-assignment]`,
@@ -96,10 +120,12 @@ const EXTRA_REDACTION_RULES: Array<{ rule: string; pattern: RegExp; replace: (..
   },
   {
     rule: 'local-os-path',
-    pattern: /(?:[A-Za-z]:\\Users\\[^\\/\s"'`]+|\\\/Users\\\/[^\\/\s"'`]+|\/Users\/[^/\s"'`]+|\/home\/[^/\s"'`]+)/g,
+    pattern: /(?:\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._$-]+|[A-Za-z]:[\\/]Users[\\/][^\\/\s"'`]+|\\\/Users\\\/[^\\/\s"'`]+|\/Users\/[^/\s"'`]+|\/home\/[^/\s"'`]+)/gi,
     replace: () => '[REDACTED:local-os-path]',
   },
 ];
+
+const B64_CANDIDATE_RE = /\b([A-Za-z0-9+/]{32,}={0,2})\b/g;
 
 async function exists(p: string): Promise<boolean> {
   try {
@@ -144,6 +170,14 @@ export function redactPayload(input: string): { text: string; redactions: Redact
     total++;
   };
 
+  // Run full-block/structural rules FIRST (so PEM block replaces body before header-only rule fires)
+  for (const extra of EXTRA_REDACTION_RULES) {
+    text = text.replace(extra.pattern, (...args) => {
+      bump(extra.rule);
+      return extra.replace(...(args as string[]));
+    });
+  }
+
   for (const { rule, pattern } of AUDIT_SECRET_RULES) {
     const re = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g');
     text = text.replace(re, () => {
@@ -152,12 +186,20 @@ export function redactPayload(input: string): { text: string; redactions: Redact
     });
   }
 
-  for (const extra of EXTRA_REDACTION_RULES) {
-    text = text.replace(extra.pattern, (...args) => {
-      bump(extra.rule);
-      return extra.replace(...(args as string[]));
-    });
-  }
+  // Catch base64-encoded .env / secret lines
+  text = text.replace(B64_CANDIDATE_RE, (full, b64: string) => {
+    try {
+      const decoded = Buffer.from(b64, 'base64').toString('utf8');
+      if (
+        /(?:SECRET|TOKEN|API_KEY|PASSWORD)\s*=/i.test(decoded) ||
+        AUDIT_SECRET_RULES.some(({ pattern }) => pattern.test(decoded))
+      ) {
+        bump('base64-encoded-secret');
+        return '[REDACTED:base64-encoded-secret]';
+      }
+    } catch {}
+    return full;
+  });
 
   return { text, redactions: { total, rules } };
 }
@@ -326,6 +368,10 @@ export async function buildHandoff(options: {
   const { text: payload, redactions } = redactPayload(rawPayload);
   const bytes = Buffer.byteLength(payload, 'utf8');
   const estimatedTokens = Math.ceil(bytes / 4);
+  const warnings: string[] = [];
+  if (bytes > 32 * 1024) {
+    warnings.push(`Payload is large (${bytes} B, ~${estimatedTokens} tokens). Trim ${handoffFile} under 32 KB so the target agent reads all of it.`);
+  }
   const parity = await checkTargetParity(root, target);
   const { launchCommand, clipboardPrompt } = buildLaunchCommand(target, handoffFile);
 
@@ -337,6 +383,7 @@ export async function buildHandoff(options: {
     handoffFound,
     handoffIgnored,
     dryRun: Boolean(options.dryRun),
+    warnings,
     stats: { bytes, estimatedTokens },
     git: { isRepo, branch, statusShort, diffStat },
     parity,

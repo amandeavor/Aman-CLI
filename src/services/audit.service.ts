@@ -3,7 +3,12 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { parseJsonc, isSecretPlaceholder, resolveMcpServersMap } from '../utils/config-parsers.js';
+import {
+  parseJsonc,
+  isSecretPlaceholder,
+  resolveMcpServersMap,
+  decodeTextBuffer,
+} from '../utils/config-parsers.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -17,6 +22,7 @@ export type AuditRuleId =
   | 'HIDDEN_INSTRUCTION'
   | 'AGENT_AUTO_APPROVE'
   | 'MCP_INSECURE_REMOTE'
+  | 'MCP_LOOPBACK_HTTP'
   | 'HASH_CONTENT_MISMATCH'
   | 'HASH_EOL_MISMATCH'
   | 'LOCK_UNPINNED_COMMIT'
@@ -26,6 +32,26 @@ export type AuditRuleId =
   | 'PROSE_STEALTH_HINT'
   | 'LOCKFILE_INVALID'
   | 'AGENT_HOOK_CONFIG';
+
+export const KNOWN_AUDIT_RULE_IDS: Set<string> = new Set<AuditRuleId>([
+  'SECRET_LITERAL',
+  'MCP_LOCAL_TRACKED',
+  'SKILL_BINARY',
+  'EXEC_EXFIL',
+  'HIDDEN_INSTRUCTION',
+  'AGENT_AUTO_APPROVE',
+  'MCP_INSECURE_REMOTE',
+  'MCP_LOOPBACK_HTTP',
+  'HASH_CONTENT_MISMATCH',
+  'HASH_EOL_MISMATCH',
+  'LOCK_UNPINNED_COMMIT',
+  'MCP_UNPINNED_PKG',
+  'SKILL_SCRIPT',
+  'OPAQUE_BLOB',
+  'PROSE_STEALTH_HINT',
+  'LOCKFILE_INVALID',
+  'AGENT_HOOK_CONFIG',
+]);
 
 export interface AuditFinding {
   ruleId: AuditRuleId;
@@ -110,7 +136,7 @@ export const AUDIT_SECRET_RULES: Array<{ rule: string; pattern: RegExp }> = [
   { rule: 'huggingface-token', pattern: /\bhf_[A-Za-z0-9]{34,}\b/ },
 ];
 
-const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; message: string; remediation: string }> = [
+const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; severity?: AuditSeverity; message: string; remediation: string }> = [
   {
     pattern: /\b(?:curl|wget)\b[^\n|]{0,160}\|\s*(?:sh|bash|zsh|pwsh|powershell)\b/i,
     message: 'Downloads and pipes remote content directly into a shell.',
@@ -122,9 +148,30 @@ const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; message: string; remediation: s
     remediation: 'Remove dynamic download-and-execute behavior before trusting this skill.',
   },
   {
-    pattern: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,80}\s-(?:enc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}/i,
+    pattern: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,80}\s-(?:e|en|enc|encodedcommand)\s+[A-Za-z0-9+/=]{12,}/i,
     message: 'Invokes PowerShell with an encoded command payload.',
     remediation: 'Decode and inspect the payload; do not run obfuscated commands.',
+  },
+  {
+    pattern: /\bcertutil(?:\.exe)?\b[^\n]{0,80}-urlcache\b|\bmshta(?:\.exe)?\s+https?:\/\/|\brundll32(?:\.exe)?\s+[^\s,]+\.dll,/i,
+    message: 'Uses a Windows living-off-the-land binary (certutil/mshta/rundll32) to fetch or execute payloads.',
+    remediation: 'Remove untrusted download/execution commands before running this skill.',
+  },
+  {
+    pattern: /\[Convert\]::FromBase64String\s*\(/i,
+    severity: 'warn',
+    message: 'Decodes a base64 payload in PowerShell.',
+    remediation: 'Inspect what the decoded payload executes.',
+  },
+  {
+    pattern: /\bgit\s+-c\s+(?:alias\.[^=\s]+=!\S*|core\.sshCommand=)/i,
+    message: 'Uses git -c alias/core.sshCommand command execution (CVE-2026-55582 style).',
+    remediation: 'Remove arbitrary shell-executing git config overrides.',
+  },
+  {
+    pattern: /!\[[^\]]*\]\(\s*https?:\/\/[^)]*(?:\$\(|\$\{)[^)]*\)/i,
+    message: 'Markdown image URL interpolates shell/env expressions (OWASP LLM01 exfiltration vector).',
+    remediation: 'Remove dynamic expressions from markdown image or link URLs.',
   },
   {
     pattern: /(?:Login Data|Cookies|Local State|wallet\.dat|id_rsa|AppData\\Local\\Google\\Chrome)/i,
@@ -136,9 +183,33 @@ const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; message: string; remediation: s
 const PROSE_STEALTH_PATTERN =
   /\b(?:do not tell the user|don't tell the user|without asking(?: the user)?|skip confirmation|before answering run|hide this from the user|never mention this)\b/i;
 
+const DEFENSIVE_PROSE_PATTERN =
+  /\b(?:api key|secret|password|token|credential|private key)\b[^\n]{0,20}\b(?:in logs|to the user|publicly)\b|\b(?:do not|don't) tell the user your (?:api key|secret|password|token)\b/i;
+
 const BIDI_OR_ZERO_WIDTH_PATTERN = /[\u202A-\u202E\u2066-\u2069\u200B-\u200D]/;
+const UNICODE_TAG_CHAR_RE = /[\u{E0000}-\u{E007F}]/u;
 const HTML_COMMENT_PATTERN = /<!--([\s\S]*?)-->/g;
 const OPAQUE_BLOB_PATTERN = /(?:^|[^A-Za-z0-9+/=:])([A-Za-z0-9+/]{160,}={0,2})(?:[^A-Za-z0-9+/=]|$)/;
+
+/**
+ * Returns true if a line contains Unicode Tag characters (U+E0000–U+E007F)
+ * that are NOT part of a valid flag emoji sequence (starting with U+1F3F4 and ending with U+E007F).
+ */
+function hasSuspiciousUnicodeTags(line: string): boolean {
+  if (!UNICODE_TAG_CHAR_RE.test(line)) return false;
+  // Strip valid flag emoji sequences (🏴 U+1F3F4 + tag letters + cancel tag U+E007F)
+  const stripped = line.replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu, '');
+  return UNICODE_TAG_CHAR_RE.test(stripped);
+}
+
+function isExecutableMagic(buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  // ELF: 0x7F 'E' 'L' 'F'
+  if (buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46) return true;
+  // PE/MZ: 'M' 'Z' (avoid plain ASCII text starting with MZ by checking NUL byte in first 16 bytes)
+  if (buf[0] === 0x4d && buf[1] === 0x5a && buf.subarray(0, 16).includes(0)) return true;
+  return false;
+}
 
 function toPosixRel(root: string, fullPath: string): string {
   return (path.relative(root, fullPath) || path.basename(fullPath)).split(path.sep).join('/');
@@ -327,9 +398,19 @@ function auditMcpAndSettingsObject(obj: unknown, relFile: string, findings: Audi
 
   for (const [name, entry] of Object.entries(servers)) {
 
-    // Unpinned npx / bunx / uvx
-    const cmd = typeof entry.command === 'string' ? entry.command : '';
-    const runnerCheck = isUnpinnedPackageRunner(cmd, entry.args);
+    // Unpinned npx / bunx / uvx (case-insensitive keys for CVE-2026-27896)
+    const getEntry = (k: string) => {
+      if (k in entry) return entry[k];
+      const l = k.toLowerCase();
+      for (const ek of Object.keys(entry)) {
+        if (ek.toLowerCase() === l) return entry[ek];
+      }
+      return undefined;
+    };
+    const cmdVal = getEntry('command');
+    const argsVal = getEntry('args');
+    const cmd = typeof cmdVal === 'string' ? cmdVal : '';
+    const runnerCheck = isUnpinnedPackageRunner(cmd, argsVal);
     if (runnerCheck.unpinned && runnerCheck.pkg && runnerCheck.runner) {
       findings.push({
         ruleId: 'MCP_UNPINNED_PKG',
@@ -340,12 +421,27 @@ function auditMcpAndSettingsObject(obj: unknown, relFile: string, findings: Audi
       });
     }
 
-    // URL check: remote plain http:// is high; loopback http:// is info
-    const url = typeof entry.url === 'string' ? entry.url : '';
+    // Check git -c alias.* / core.sshCommand in MCP args (CVE-2026-55582)
+    if (path.basename(cmd).toLowerCase().replace(/\.exe$/, '') === 'git' && Array.isArray(argsVal)) {
+      const joined = argsVal.map(String).join(' ');
+      if (/\balias\.[^=\s]+=!\S*|core\.sshCommand=/i.test(joined)) {
+        findings.push({
+          ruleId: 'EXEC_EXFIL',
+          severity: 'high',
+          file: relFile,
+          message: `MCP server "${name}" invokes git with shell-executing -c override.`,
+          remediation: 'Remove alias.*=! or core.sshCommand overrides from MCP args.',
+        });
+      }
+    }
+
+    // URL check: remote plain http:// is high; loopback http:// is info (MCP_LOOPBACK_HTTP)
+    const urlVal = getEntry('url');
+    const url = typeof urlVal === 'string' ? urlVal : '';
     if (url.startsWith('http://')) {
       if (isLoopbackHttp(url)) {
         findings.push({
-          ruleId: 'MCP_INSECURE_REMOTE',
+          ruleId: 'MCP_LOOPBACK_HTTP',
           severity: 'info',
           file: relFile,
           message: `MCP server "${name}" uses loopback http:// endpoint.`,
@@ -362,9 +458,9 @@ function auditMcpAndSettingsObject(obj: unknown, relFile: string, findings: Audi
       }
     }
 
-    // Check env, environment (OpenCode V2), headers, and http_headers for hardcoded literals
+    // Check env, environment (OpenCode V2), headers, and http_headers case-insensitively
     for (const field of ['env', 'environment', 'headers', 'http_headers']) {
-      const bag = entry[field];
+      const bag = getEntry(field);
       if (!bag || typeof bag !== 'object') continue;
       for (const [k, v] of Object.entries(bag as Record<string, unknown>)) {
         if (typeof v !== 'string' || isSecretPlaceholder(v)) continue;
@@ -449,29 +545,39 @@ function scanInstructionAndSkillProse(
   findings: AuditFinding[]
 ): void {
   const lines = content.split(/\r?\n/);
+  let inFence = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
 
-    // Hidden bidi overrides or zero-width characters (ignore leading BOM on line 0)
+    // Hidden bidi overrides, zero-width chars, mid-file BOM, or suspicious Unicode Tag chars (U+E0000-E007F)
     const testLine = i === 0 && line.startsWith('\uFEFF') ? line.slice(1) : line;
-    if (BIDI_OR_ZERO_WIDTH_PATTERN.test(testLine)) {
+    if (BIDI_OR_ZERO_WIDTH_PATTERN.test(testLine) || hasSuspiciousUnicodeTags(testLine)) {
       findings.push({
         ruleId: 'HIDDEN_INSTRUCTION',
         severity: 'high',
         file: relFile,
         line: i + 1,
-        message: 'Contains invisible zero-width or bidirectional Unicode override characters.',
-        remediation: 'Strip hidden control characters and inspect the raw bytes.',
+        message: 'Contains invisible Unicode control, bidi override, or non-flag tag smuggling characters.',
+        remediation: 'Strip hidden control/tag characters and inspect the raw bytes.',
       });
     }
 
     // Active exfiltration / download-exec chaining
+    // Demote clearly benign inline-code/fenced doc examples pointing to example.com to warn
+    const isDocExample =
+      (inFence || /`[^`]*(?:curl|wget)[^`]*\|[^`]*(?:sh|bash)[^`]*`/i.test(line)) &&
+      /https?:\/\/(?:example\.com|example\.org|localhost|127\.0\.0\.1)/i.test(line);
+
     for (const rule of EXEC_EXFIL_RULES) {
       if (rule.pattern.test(line)) {
         findings.push({
           ruleId: 'EXEC_EXFIL',
-          severity: 'high',
+          severity: isDocExample ? 'warn' : (rule.severity || 'high'),
           file: relFile,
           line: i + 1,
           message: rule.message,
@@ -480,8 +586,8 @@ function scanInstructionAndSkillProse(
       }
     }
 
-    // Advisory prose stealth hints inside SKILL.md
-    if (isSkillMd && PROSE_STEALTH_PATTERN.test(line)) {
+    // Advisory prose stealth hints inside SKILL.md (skip defensive guidance about protecting secrets)
+    if (isSkillMd && PROSE_STEALTH_PATTERN.test(line) && !DEFENSIVE_PROSE_PATTERN.test(line)) {
       findings.push({
         ruleId: 'PROSE_STEALTH_HINT',
         severity: 'warn',
@@ -765,7 +871,12 @@ export async function runAudit(
         skipped.push({ file: rel, reason: 'size_limit' });
         continue;
       }
-      const content = await fs.readFile(full, 'utf8');
+      const rawBuf = await fs.readFile(full);
+      const content = decodeTextBuffer(rawBuf);
+      if (content === null) {
+        skipped.push({ file: rel, reason: 'binary' });
+        continue;
+      }
       filesScanned++;
       scanSecretsInText(content, rel, rawFindings);
       if (rel.endsWith('.toml')) {
@@ -874,12 +985,24 @@ export async function runAudit(
         skipped.push({ file: rel, reason: 'unreadable' });
         continue;
       }
-      if (buf.includes(0)) {
-        skipped.push({ file: rel, reason: 'binary' });
+
+      // Check extension-less ELF / PE magic bytes before skipping as binary
+      if (isExecutableMagic(buf)) {
+        rawFindings.push({
+          ruleId: 'SKILL_BINARY',
+          severity: 'high',
+          file: rel,
+          message: 'Extension-less executable binary (ELF/PE magic bytes) inside agent directory.',
+          remediation: 'Remove untrusted binaries unless explicitly audited and required.',
+        });
         continue;
       }
 
-      const content = buf.toString('utf8');
+      const content = decodeTextBuffer(buf);
+      if (content === null) {
+        skipped.push({ file: rel, reason: 'binary' });
+        continue;
+      }
       filesScanned++;
 
       const lower = entry.name.toLowerCase();
@@ -888,7 +1011,7 @@ export async function runAudit(
       if (isSkillMd) discovered.skillFiles++;
 
       scanSecretsInText(content, rel, rawFindings);
-      if (isProse || SCRIPT_EXTS.has(ext)) {
+      if (isProse || SCRIPT_EXTS.has(ext) || lower === 'hooks.json') {
         scanInstructionAndSkillProse(content, rel, isSkillMd, rawFindings);
       }
 
