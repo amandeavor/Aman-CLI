@@ -46,3 +46,15 @@ Do not open public issues for exploitable vulnerabilities before a fix is availa
 - Atomic lockfile writes (temp file + rename)
 - Backup restore rolls back on failure
 - Path traversal checks on pack extract and import
+- `stowbox audit` and `stowbox handoff --dry-run` are read-only, offline, zero-init, and never print secret values
+
+## Known Limitations
+
+`stowbox audit` uses **static heuristics**, not a sandbox, runtime monitor, or full antivirus engine. It complements (rather than replaces) `gitleaks`, OS permissions, and human review. Known deferred blind spots in `0.2.0`:
+
+- **Mixed-script homoglyphs:** Cyrillic/Greek lookalike characters inside URLs or trigger words are not yet flagged.
+- **Mid-file `U+FEFF`:** A stray BOM embedded mid-line (after line 1, byte 0) is not yet flagged as `HIDDEN_INSTRUCTION`.
+- **Wrapped/encoded payloads:** Multi-line base64 payloads wrapped across 60–76 columns, raw hex blobs, and extension-less `#!/bin/sh` scripts are not yet caught.
+- **Duplicate JSON keys:** `JSON.parse()` keeps the last duplicate key (`GHSA-j2qx-v39v-r3q9` style); regex scans still catch literal secrets, but swapped `command` keys are not flagged yet.
+- **Benign doc mentions:** Documentation or security-testing skills may trigger advisory warnings (`PROSE_STEALTH_HINT`, `SKILL_SCRIPT`). Use `--allow-rule <RULE_ID>` for reviewed exceptions.
+

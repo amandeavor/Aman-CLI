@@ -3,6 +3,7 @@
 
 src/
 scripts/
+images/
 .aman/
 node_modules/
 *.tgz

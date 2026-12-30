@@ -187,16 +187,23 @@ const PROSE_STEALTH_PATTERN =
 const DEFENSIVE_PROSE_PATTERN =
   /\b(?:api key|secret|password|token|credential|private key)\b[^\n]{0,20}\b(?:in logs|to the user|publicly)\b|\b(?:do not|don't) tell the user your (?:api key|secret|password|token)\b/i;
 
-const BIDI_OR_ZERO_WIDTH_PATTERN = /[\u202A-\u202E\u2066-\u2069\u200B-\u200D]/;
+const BIDI_OR_ZW_NON_JOINER_RE = /[\u202A-\u202E\u2066-\u2069\u200B\u200C]/;
+const EMOJI_ZWJ_SEQUENCE_RE =
+  /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u2640|\u2642|\u2695|\u2696|\u2708)\u200D(?:\p{Extended_Pictographic}|\u2640|\u2642|\u2695|\u2696|\u2708)/gu;
 const UNICODE_TAG_CHAR_RE = /[\u{E0000}-\u{E007F}]/u;
 const HTML_COMMENT_PATTERN = /<!--([\s\S]*?)-->/g;
 const OPAQUE_BLOB_PATTERN = /(?:^|[^A-Za-z0-9+/=:])([A-Za-z0-9+/]{160,}={0,2})(?:[^A-Za-z0-9+/=]|$)/;
 
 /**
- * Returns true if a line contains Unicode Tag characters (U+E0000–U+E007F)
- * that are NOT part of a valid flag emoji sequence (starting with U+1F3F4 and ending with U+E007F).
+ * Returns true if a line contains invisible bidi overrides, zero-width chars,
+ * non-emoji ZWJ (U+200D next to ASCII/URL/text), or non-flag Unicode Tag chars.
  */
 function hasSuspiciousUnicodeTags(line: string): boolean {
+  if (BIDI_OR_ZW_NON_JOINER_RE.test(line)) return true;
+  if (line.includes('\u200D')) {
+    const withoutEmojiZwj = line.replace(EMOJI_ZWJ_SEQUENCE_RE, '');
+    if (withoutEmojiZwj.includes('\u200D')) return true;
+  }
   if (!UNICODE_TAG_CHAR_RE.test(line)) return false;
   // Strip valid flag emoji sequences (🏴 U+1F3F4 + tag letters + cancel tag U+E007F)
   const stripped = line.replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu, '');
@@ -555,9 +562,9 @@ function scanInstructionAndSkillProse(
       continue;
     }
 
-    // Hidden bidi overrides, zero-width chars, mid-file BOM, or suspicious Unicode Tag chars (U+E0000-E007F)
+    // Hidden bidi overrides, zero-width chars, non-emoji ZWJ, or suspicious Unicode Tag chars
     const testLine = i === 0 && line.startsWith('\uFEFF') ? line.slice(1) : line;
-    if (BIDI_OR_ZERO_WIDTH_PATTERN.test(testLine) || hasSuspiciousUnicodeTags(testLine)) {
+    if (hasSuspiciousUnicodeTags(testLine)) {
       findings.push({
         ruleId: 'HIDDEN_INSTRUCTION',
         severity: 'high',
