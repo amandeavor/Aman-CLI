@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amandeavor/stowbox/main/docs/assets/aman-banner.svg" alt="Stowbox — Your local toolbox for coding-agent workflows. Organize. Reuse. Diagnose." width="100%">
+  <img src="https://raw.githubusercontent.com/amandeavor/stowbox/main/docs/assets/aman-banner.svg" alt="Stowbox v0.2.0 — Verify before you run. Redact before you switch. Offline security auditor and redacted handoff CLI." width="100%">
 </p>
 
 # Stowbox
@@ -59,6 +59,8 @@ Reads the standards that already won — `skills-lock.json` v2, `AGENTS.md`, `CL
 | `warn` | `OPAQUE_BLOB` | Non-data-URI, non-hex base64 blob (160+ chars) |
 | `warn` | `PROSE_STEALTH_HINT` | Phrases like `do not tell the user` or `skip confirmation` inside `SKILL.md` |
 
+Field-tested across **2,010+ real files** from public multi-agent repositories with **0 high false positives** (emoji ZWJ sequences, benign docs, and loopback URLs allowed) and backed by **74 automated tests** across Ubuntu, macOS, and Windows (Node 22 & 24).
+
 ---
 
 ## Handoff (cross-agent)
@@ -100,11 +102,11 @@ stowbox --help
 
 *(Backward compatible: the legacy `aman` alias, `.aman/` folders, and `aman.lock` lockfiles continue to work seamlessly.)*
 
-### Or let your AI agent set it up
+### Or let your AI agent run it
 
-Copy and paste this into **Antigravity, Claude Code, Codex, or Cursor**:
+Copy and paste this into **Antigravity, Claude Code, Codex, OpenCode, or Cursor**:
 
-> Install `stowbox` globally (`npm install -g stowbox`) if it isn't installed yet, run `stowbox init --project` in this workspace (which also installs the Stowbox `SKILL.md` into `.agents/skills/stowbox` and `.claude/skills/stowbox`), then run `stowbox doctor --project --json` and `stowbox suggest --project --json`. Report any health issues, and ask for my permission before installing any suggested skills.
+> Run `npx -y stowbox@latest audit --json` in this workspace (zero-init, read-only, no files modified) and summarize any `high` or `warn` findings with their rule IDs and `file:line` locations. If we are switching coding agents, also preview `npx -y stowbox@latest handoff --to opencode --dry-run` (or `--to claude` / `--to codex`) and ask for my permission before writing `HANDOFF.md` or changing any config.
 
 ---
 
@@ -180,6 +182,9 @@ Every `stowbox init` command **automatically installs the official `SKILL.md`** 
 
 | Command | What happens |
 | --- | --- |
+| `stowbox audit [--json] [--strict] [--allow-rule <ID>]` | Zero-init offline security, secret, Unicode & drift scan (`0`/`1`/`2`) |
+| `stowbox handoff init` | Create a local 6-section `HANDOFF.md` template |
+| `stowbox handoff --to <codex\|claude\|opencode> [--dry-run]` | Redact secrets/PII/OS paths, check MCP parity & print safe resume command |
 | `stowbox` | Open the interactive dashboard (TTY required) |
 | `stowbox init` | Interactive global setup wizard (defaults to `--local` in non-TTY) |
 | `stowbox init --local` | Initialize personal global storage + global AI agent skill |
