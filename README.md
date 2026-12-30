@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amandeavor/stowbox/main/docs/assets/aman-banner.svg" alt="Stowbox — Your local toolbox for coding-agent workflows. Organize. Reuse. Diagnose." width="100%">
+  <img src="https://raw.githubusercontent.com/amandeavor/stowbox/main/docs/assets/stowbox-banner.jpg" alt="Stowbox — Your local toolbox for coding-agent workflows." width="100%">
 </p>
 
 # Stowbox
