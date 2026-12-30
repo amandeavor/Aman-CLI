@@ -24,9 +24,11 @@ import { registryCommand } from '../commands/registry.js';
 import { cacheCommand } from '../commands/cache.js';
 import { skillCommand } from '../commands/skill.js';
 import { suggestCommand } from '../commands/suggest.js';
+import { auditCommand } from '../commands/audit.js';
+import { handoffCommand } from '../commands/handoff.js';
 
 const KNOWN_COMMANDS = [
-  'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
+  'audit', 'handoff', 'init', 'browse', 'search', 'cache', 'install', 'remove', 'update',
   'import', 'export', 'pack', 'stack', 'backup', 'doctor', 'config',
   'sync', 'info', 'registry', 'skill', 'suggest', 'help', 'version',
 ];
@@ -107,6 +109,11 @@ const cli = meow(
       noTty: { type: 'boolean' },
       from: { type: 'string' },
       githubDest: { type: 'boolean' },
+      strict: { type: 'boolean' },
+      allowRule: { type: 'string', isMultiple: true },
+      to: { type: 'string' },
+      dryRun: { type: 'boolean' },
+      file: { type: 'string' },
     },
   }
 );
@@ -121,12 +128,18 @@ async function main() {
     throw new Error('Choose --global or --project, not both.');
   }
   // Inspection must not create an environment as a side effect.
-  if (cmd && !['doctor', 'help'].includes(cmd)) await ensureGlobalDirs();
+  if (cmd && !['audit', 'handoff', 'doctor', 'help'].includes(cmd)) await ensureGlobalDirs();
 
   switch (cmd) {
     case undefined:
       if (!process.stdin.isTTY || !process.stdout.isTTY) printHelpText();
       else await dashboardCommand();
+      break;
+    case 'audit':
+      await auditCommand(args, options);
+      break;
+    case 'handoff':
+      await handoffCommand(args, options);
       break;
     case 'init':
       await initCommand(args, options);

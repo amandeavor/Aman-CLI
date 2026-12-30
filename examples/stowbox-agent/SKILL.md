@@ -13,6 +13,27 @@ Use **Stowbox** (`stowbox`, legacy alias `aman`) instead of raw `git clone`, `cp
 - **Secret-checked sync:** `sync push` scans all files before pushing and blocks leaks (without ever printing secret values).
 - **Zero-prompt mode:** Pass `--project` or `--global`, plus `--yes` for mutating actions and `--json` for machine-readable output.
 
+## Primary Workflows (Zero-Init, Offline, No Account)
+
+### 0. Audit Any Repo Before Running Agents
+```sh
+stowbox audit --json
+stowbox audit --strict --json
+```
+- Exit codes: `0` clean / warn-only (unless `--strict`), `1` high-risk findings, `2` runtime error.
+- Never prints secret values — report only `file:line [ruleId]` and the remediation hint.
+- Supports `--allow-rule <RULE_ID>` for documented false positives.
+
+### 1. Handoff to Another Coding Agent (Zero Transcript Scraping)
+```sh
+stowbox handoff init
+# Fill Goal, Current State, Decisions Made, Rejected Approaches, Open Blockers, Next Check in HANDOFF.md
+stowbox handoff --to codex --dry-run --json
+```
+- Never scrapes `~/.claude` or `~/.codex` private session stores.
+- Scrubs secrets, emails, and local OS user paths before crossing vendors.
+- Reports MCP server parity gaps between source configs and the target agent.
+
 ## Recommended Agent Workflows
 
 ### A. Entering a New Workspace (Discover & Suggest — Always Ask Before Installing)

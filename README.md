@@ -4,16 +4,72 @@
 
 # Stowbox
 
-**Your local toolbox for coding-agent workflows.** *(formerly Aman CLI)*
+**Verify before you run. Redact before you switch.**
 
-Organize reusable **skills**, **prompts**, and **MCP configurations** with immutable versioned registries, lockfiles, an interactive TUI, secret-checked GitHub sync, read-only diagnostics, and native AI agent auto-discovery.
+Zero-account, offline **security & drift auditor** and **deterministic handoff CLI** for multi-agent coding repos (Claude Code, Codex, OpenCode, Cursor, Antigravity). No `init`, no `.aman/`, no API keys required.
 
 [![npm version](https://img.shields.io/npm/v/stowbox?color=F6B44D)](https://www.npmjs.com/package/stowbox)
 [![CI](https://github.com/amandeavor/stowbox/actions/workflows/ci.yml/badge.svg)](https://github.com/amandeavor/stowbox/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d)](https://nodejs.org/)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Install](#install) · [5-Minute Guide](#5-minute-guide) · [AI Agent Workflow](#ai-agent-workflow) · [Commands](#command-reference) · [Full Guide](docs/GUIDE.md)
+[Quick Start](#quick-start) · [Audit](#audit-zero-init) · [Handoff](#handoff-cross-agent) · [Install](#install) · [Legacy Registry](#5-minute-guide) · [Full Guide](docs/GUIDE.md)
+
+---
+
+## Quick Start
+
+Run directly on **any** repository in under 1 second — read-only, zero network, secret values never printed:
+
+```sh
+npx stowbox audit
+```
+
+CI / agent JSON output (`0` clean/warn, `1` high findings, `2` runtime error):
+
+```sh
+npx stowbox audit --json
+npx stowbox audit --strict --allow-rule MCP_UNPINNED_PKG
+```
+
+---
+
+## Audit (zero-init)
+
+Reads the standards that already won — `skills-lock.json` v2, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.opencode/`, `opencode.json(c)`, `.mcp.json`, and TOML MCP configs:
+
+| Severity | Rule ID | Catches |
+| --- | --- | --- |
+| `high` | `SECRET_LITERAL` | Hardcoded keys/tokens in skills, instructions, or MCP `env`/`headers` (ignores `${VAR}`, `{env:VAR}`, `{file:...}`) |
+| `high` | `MCP_LOCAL_TRACKED` | Un-gitignored or Git-tracked `mcp.local.json`, `settings.local.json`, or `.env` (single batched `git check-ignore --stdin`) |
+| `high` | `SKILL_BINARY` | Unexpected `.exe`, `.dll`, `.so`, `.dylib`, `.bin`, `.node`, `.msi`, `.scr` inside skill folders |
+| `high` | `EXEC_EXFIL` | `curl`/`wget` piped to shell, PowerShell download-exec/`-enc`, browser credential paths |
+| `high` | `HIDDEN_INSTRUCTION` | Bidi overrides, zero-width chars, and non-trivial HTML comments in `SKILL.md` / instruction files |
+| `high` | `AGENT_AUTO_APPROVE` | `enableAllProjectMcpServers: true`, wildcard `enabledMcpjsonServers`, non-default `ANTHROPIC_BASE_URL` |
+| `high` | `MCP_INSECURE_REMOTE` | Non-loopback plain `http://` MCP URLs (`localhost`/`127.0.0.1` reported as `info`) |
+| `high` | `HASH_CONTENT_MISMATCH` | Skill folder content differs from `skills-lock.json` v2 `computedHash` (even after LF normalization) |
+| `warn` | `HASH_EOL_MISMATCH` | Windows CRLF vs LF line-ending drift only (avoids false CI failures) |
+| `warn` | `LOCK_UNPINNED_COMMIT` | `skills-lock.json` v2 entry missing commit SHA |
+| `warn` | `MCP_UNPINNED_PKG` | Unpinned `npx`, `bunx`, or `uvx` MCP server (or `@latest`) |
+| `warn` | `SKILL_SCRIPT` | `.sh`, `.ps1`, `.bat`, `.cmd`, `.vbs` inside skill dirs (advisory review) |
+| `warn` | `OPAQUE_BLOB` | Non-data-URI, non-hex base64 blob (160+ chars) |
+| `warn` | `PROSE_STEALTH_HINT` | Phrases like `do not tell the user` or `skip confirmation` inside `SKILL.md` |
+
+---
+
+## Handoff (cross-agent)
+
+Switch between **Claude Code, Codex, OpenCode, Cursor, and Antigravity** without scraping private `~/.claude` / `~/.codex` transcript folders:
+
+```sh
+stowbox handoff init                # Creates local 6-section HANDOFF.md
+stowbox handoff --to codex --dry-run # Redacts secrets/PII/OS paths & checks MCP parity
+```
+
+- **Fixed 6 sections:** Goal, Current State, Decisions Made, Rejected Approaches, Open Blockers / Last Error, Next Check.
+- **Scrubbed egress:** Redacts tokens, env secrets, bearer headers, emails, and OS user paths (`C:\Users\<user>\`, `/home/<user>/`, `/Users/<user>/`) and reports exact byte count & rough token estimate.
+- **MCP parity check:** Compares server names across `.mcp.json`, `.codex/config.toml`, and `opencode.json(c)` so you see missing tools before switching.
+- **Safe launch commands:** Prints short interactive pointers (`codex "Read HANDOFF.md..."`, `claude "Read HANDOFF.md..."`, `opencode`) — never auto-sends data.
 
 ---
 
