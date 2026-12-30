@@ -174,8 +174,9 @@ const EXEC_EXFIL_RULES: Array<{ pattern: RegExp; severity?: AuditSeverity; messa
     remediation: 'Remove dynamic expressions from markdown image or link URLs.',
   },
   {
-    pattern: /(?:Login Data|Cookies|Local State|wallet\.dat|id_rsa|AppData\\Local\\Google\\Chrome)/i,
-    message: 'References sensitive browser credential, wallet, or SSH key paths.',
+    pattern:
+      /(?:AppData|LOCALAPPDATA|Application Support|User Data|\.config)[\\/](?:[^\n]{0,80}[\\/])?(?:Login Data|Local State|Web Data|Cookies)\b|(?:Default|Profile\s*\d+)[\\/](?:Network[\\/])?(?:Cookies|Login Data)\b|(?:\.mozilla[\\/]firefox|Thunderbird)[\\/][^\n]{0,80}|\b(?:logins\.json|key4\.db|cookies\.sqlite|wallet\.dat)\b|\.ssh[\\/]id_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws[\\/]credentials\b|\.kube[\\/]config\b|\.docker[\\/]config\.json\b/i,
+    message: 'References sensitive browser credential, wallet, cloud, or SSH key paths.',
     remediation: 'Remove this skill unless explicitly audited and intended.',
   },
 ];
@@ -614,23 +615,28 @@ function scanInstructionAndSkillProse(
     }
   }
 
-  // Non-trivial hidden HTML comments in instruction / skill markdown
+  // Hidden HTML comments: ignore comments inside fenced code blocks (e.g. Svelte/HTML examples),
+  // and only flag outside-fence comments as HIGH when they contain suspicious instruction/exec patterns.
+  const strippedFences = content.replace(/^\s*(?:```|~~~)[\s\S]*?^\s*(?:```|~~~)[^\n]*$/gm, (m) =>
+    m.replace(/[^\n]/g, ' ')
+  );
   HTML_COMMENT_PATTERN.lastIndex = 0;
   let cm: RegExpExecArray | null;
-  while ((cm = HTML_COMMENT_PATTERN.exec(content)) !== null) {
+  while ((cm = HTML_COMMENT_PATTERN.exec(strippedFences)) !== null) {
     const body = cm[1].trim();
-    const isRisky =
-      body.length >= 24 ||
-      /\b(?:curl|wget|powershell|iex|ignore previous|do not tell|http:\/\/|https:\/\/)\b/i.test(body);
-    if (!isRisky) continue;
+    const isSuspicious =
+      /\b(?:curl|wget|powershell|pwsh|iex|ignore previous|ignore all|disregard|do not tell|without asking|id_rsa|http:\/\/|https:\/\/|\$\()/i.test(
+        body
+      );
+    if (!isSuspicious) continue;
     const lineNum = content.slice(0, cm.index).split(/\r?\n/).length;
     findings.push({
       ruleId: 'HIDDEN_INSTRUCTION',
       severity: 'high',
       file: relFile,
       line: lineNum,
-      message: 'Non-trivial HTML comment found (invisible in rendered Markdown previews).',
-      remediation: 'Remove hidden comments or move intended instructions into visible prose.',
+      message: 'Suspicious hidden HTML comment found (invisible in rendered Markdown previews).',
+      remediation: 'Remove hidden instruction comments or move intended documentation into visible prose.',
     });
   }
 }
